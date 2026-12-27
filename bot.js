@@ -1,5 +1,5 @@
 (async () => {
-  const STORAGE_KEY = "krillion_v6_daily";
+  const STORAGE_KEY = "krillion_v8_smart";
   const TODAY_UTC = new Date().toISOString().slice(0, 10);
   const API_BASE = ["https://", "api.", "datamuse.com", "/words"].join("");
 
@@ -11,19 +11,19 @@
   const isPaused = () => hardPaused || performance.now() < pauseUntil;
 
   // All 206 sovereign states & Olympic-recognized nations (strict country pool)
-  const ALL_COUNTRIES = "France|Canada|Japan|Brazil|Spain|Italy|India|China|Egypt|Peru|Cuba|Chile|Fiji|Chad|Mali|Oman|Norway|Sweden|Poland|Greece|Turkey|Mexico|Kenya|Ghana|Nepal|Laos|Qatar|Yemen|Iran|Iraq|Syria|Jordan|Israel|Cyprus|Malta|Iceland|Ireland|Germany|Russia|Ukraine|Austria|Belgium|Denmark|Finland|Hungary|Romania|Serbia|Croatia|Albania|Georgia|Armenia|Vietnam|Thailand|Malaysia|Singapore|Indonesia|Philippines|Australia|Argentina|Colombia|Venezuela|Ecuador|Bolivia|Paraguay|Uruguay|Morocco|Algeria|Tunisia|Libya|Sudan|Nigeria|Ethiopia|Tanzania|Uganda|Angola|Zambia|Zimbabwe|Namibia|Botswana|Kyrgyzstan|Uzbekistan|Tajikistan|Turkmenistan|Kazakhstan|Azerbaijan|Liechtenstein|Luxembourg|Djibouti|Eswatini|Lesotho|Comoros|Seychelles|Mauritius|Maldives|Kiribati|Tuvalu|Nauru|Palau|Micronesia|Vanuatu|Samoa|Tonga|Barbados|Dominica|Grenada|Suriname|Guyana|Belize|Eritrea|Burundi|Rwanda|Malawi|Gabon|Benin|Togo|Niger|Mauritania|Gambia|Senegal|Guinea|Liberia|Sierra Leone|Burkina Faso|Cameroon|Equatorial Guinea|Central African Republic|South Sudan|Somalia|Madagascar|South Africa|Moldova|Belarus|Lithuania|Latvia|Estonia|Slovakia|Slovenia|Bosnia and Herzegovina|Montenegro|North Macedonia|Kosovo|Bulgaria|Czechia|Andorra|Monaco|San Marino|Vatican City|Brunei|Timor-Leste|Bhutan|Cambodia|Myanmar|Mongolia|Bahrain|Kuwait|Afghanistan|Pakistan|Bangladesh|Sri Lanka|South Korea|North Korea|Taiwan|Hong Kong|Palestine|Saudi Arabia|United Arab Emirates|Portugal|Switzerland|Netherlands|United Kingdom|United States|Guatemala|Honduras|El Salvador|Nicaragua|Costa Rica|Panama|Haiti|Dominican Republic|Jamaica|Bahamas|Trinidad and Tobago|Antigua and Barbuda|Saint Kitts and Nevis|Saint Lucia|Saint Vincent and the Grenadines|New Zealand|Papua New Guinea|Solomon Islands|Cook Islands|American Samoa|Guam|Puerto Rico|Bermuda|Aruba|Cayman Islands|Virgin Islands".split("|");
+  const ALL_COUNTRIES = "Kyrgyzstan|Uzbekistan|Tajikistan|Turkmenistan|Kazakhstan|Azerbaijan|Liechtenstein|Luxembourg|Djibouti|Eswatini|Lesotho|Comoros|Seychelles|Mauritius|Maldives|Kiribati|Tuvalu|Nauru|Palau|Micronesia|Vanuatu|Samoa|Tonga|Barbados|Dominica|Grenada|Suriname|Guyana|Belize|Eritrea|Burundi|Rwanda|Malawi|Gabon|Benin|Togo|Niger|Mauritania|Gambia|Senegal|Guinea|Liberia|Sierra Leone|Burkina Faso|Cameroon|Equatorial Guinea|Central African Republic|South Sudan|Somalia|Madagascar|Moldova|Belarus|Lithuania|Latvia|Estonia|Slovakia|Slovenia|Bosnia and Herzegovina|Montenegro|North Macedonia|Kosovo|Bulgaria|Czechia|Andorra|Monaco|San Marino|Vatican City|Brunei|Timor-Leste|Bhutan|Cambodia|Myanmar|Mongolia|Bahrain|Kuwait|Afghanistan|Pakistan|Bangladesh|Sri Lanka|South Korea|North Korea|Taiwan|Hong Kong|Palestine|Saudi Arabia|United Arab Emirates|Portugal|Switzerland|Netherlands|United Kingdom|United States|Guatemala|Honduras|El Salvador|Nicaragua|Costa Rica|Panama|Haiti|Dominican Republic|Jamaica|Bahamas|Trinidad and Tobago|Antigua and Barbuda|Saint Kitts and Nevis|Saint Lucia|Saint Vincent and the Grenadines|New Zealand|Papua New Guinea|Solomon Islands|Cook Islands|American Samoa|Guam|Puerto Rico|Bermuda|Aruba|Cayman Islands|Virgin Islands|France|Canada|Japan|Brazil|Spain|Italy|India|China|Egypt|Peru|Cuba|Chile|Fiji|Chad|Mali|Oman|Norway|Sweden|Poland|Greece|Turkey|Mexico|Kenya|Ghana|Nepal|Laos|Qatar|Yemen|Iran|Iraq|Syria|Jordan|Israel|Cyprus|Malta|Iceland|Ireland|Germany|Russia|Ukraine|Austria|Belgium|Denmark|Finland|Hungary|Romania|Serbia|Croatia|Albania|Georgia|Armenia|Vietnam|Thailand|Malaysia|Singapore|Indonesia|Philippines|Australia|Argentina|Colombia|Venezuela|Ecuador|Bolivia|Paraguay|Uruguay|Morocco|Algeria|Tunisia|Libya|Sudan|Nigeria|Ethiopia|Tanzania|Uganda|Angola|Zambia|Zimbabwe|Namibia|Botswana|South Africa".split("|");
 
   const LEX = {
-    state: "Texas|Ohio|Utah|Iowa|Maine|Idaho|Florida|Georgia|Oregon|Nevada|Alaska|Hawaii|Kansas|Arizona|Vermont|Wyoming|Montana|Alabama|Indiana|Michigan|Virginia|Maryland|Colorado|Missouri|Nebraska|Oklahoma|Kentucky|Delaware|New York|New Jersey|California|Washington|Minnesota|Wisconsin|Tennessee|Louisiana|Arkansas|Illinois|Pennsylvania|Massachusetts|Connecticut|New Mexico|North Dakota|South Dakota|North Carolina|South Carolina|West Virginia|New Hampshire|Rhode Island".split("|"),
-    animal: "Dog|Cat|Lion|Tiger|Bear|Wolf|Fox|Deer|Elk|Owl|Hawk|Eagle|Shark|Whale|Seal|Crab|Frog|Toad|Duck|Swan|Crow|Dove|Goat|Sheep|Horse|Cow|Pig|Bat|Rat|Mouse|Snake|Lizard|Turtle|Spider|Ant|Bee|Wasp|Moth|Fly|Worm|Fish|Salmon|Trout|Tuna|Squid|Octopus|Lobster|Shrimp|Penguin|Zebra|Giraffe|Monkey|Gorilla|Panda|Koala|Kangaroo|Elephant|Rhino|Hippo|Camel|Llama|Dolphin|Cheetah|Leopard".split("|"),
-    food: "Apple|Bread|Pizza|Water|Milk|Rice|Egg|Meat|Cake|Corn|Pear|Soup|Tea|Salt|Sugar|Butter|Cheese|Honey|Pasta|Salad|Steak|Bacon|Toast|Juice|Coffee|Soda|Wine|Beer|Peach|Grape|Lemon|Lime|Mango|Melon|Berry|Cherry|Banana|Orange|Tomato|Potato|Carrot|Onion|Garlic|Pepper|Bean|Pea|Nut|Almond|Walnut|Peanut|Oat|Wheat|Flour|Oil|Vinegar|Mustard|Ketchup|Cookie|Donut|Pie|Candy|Chocolate|Ice Cream".split("|"),
-    color: "Blue|Red|Green|Black|White|Pink|Brown|Gray|Gold|Silver|Cyan|Teal|Lime|Navy|Olive|Coral|Peach|Plum|Mint|Ivory|Beige|Tan|Amber|Ruby|Jade|Violet|Indigo|Maroon|Crimson|Scarlet|Magenta|Turquoise|Lavender|Yellow|Orange|Purple".split("|"),
-    body: "Fever|Pain|Cough|Rash|Cold|Flu|Ache|Burn|Cut|Sore|Cramp|Chills|Nausea|Fatigue|Swelling|Bruise|Itch|Spasm|Vertigo|Headache|Backache|Heartburn|Dizziness|Insomnia|Allergy|Asthma|Migraine|Sprain|Fracture|Scar|Blister".split("|"),
-    music: "Piano|Guitar|Drum|Flute|Violin|Harp|Horn|Bell|Bass|Song|Organ|Banjo|Cello|Viola|Oboe|Tuba|Bugle|Lyre|Lute|Gong|Chime|Synth|Trumpet|Clarinet|Trombone|Saxophone|Accordion|Harmonica|Ukulele|Mandolin|Xylophone|Tambourine".split("|"),
-    sport: "Soccer|Tennis|Golf|Rugby|Hockey|Boxing|Skiing|Rowing|Chess|Poker|Darts|Pool|Surfing|Skating|Cycling|Running|Swimming|Diving|Fencing|Archery|Bowling|Cricket|Baseball|Football|Basketball|Volleyball|Badminton|Wrestling|Gymnastics|Karate|Judo".split("|"),
-    space: "Mars|Moon|Sun|Star|Earth|Venus|Saturn|Pluto|Comet|Orbit|Nova|Nebula|Galaxy|Quasar|Pulsar|Meteor|Asteroid|Eclipse|Gravity|Cosmos|Jupiter|Mercury|Uranus|Neptune|Andromeda|Orion".split("|"),
-    disney: "Simba|Nemo|Woody|Buzz|Elsa|Olaf|Mulan|Stitch|Genie|Dory|Belle|Beast|Ariel|Aladdin|Jasmine|Moana|Maui|Coco|Wall-E|Remy|Merida|Rapunzel|Tiana|Tarzan|Hercules|Bambi|Dumbo|Pinocchio|Cinderella|Peter Pan|Tinker Bell|Donald Duck|Mickey Mouse|Goofy|Pluto".split("|"),
-    general: "Water|Apple|Dog|Blue|Car|Book|Tree|Hand|Time|House|Door|Ball|Shoe|Hat|Cup|Bed|Sun|Rain|Fire|Food|Light|Sound|Wind|Stone|Wood|Metal|Glass|Paper|Cloth|Clock|Phone|Watch|Key|Lock|Bag|Box|Jar|Can|Bottle|Plate|Bowl|Fork|Spoon|Knife|Chair|Table|Desk|Lamp|Mirror|Window|Wall|Floor|Roof|Road|Bridge|River|Lake|Ocean|Mountain|Forest|Island|Desert|Cloud|Snow|Ice|Storm".split("|")
+    state: "Wyoming|Vermont|Delaware|Rhode Island|Montana|North Dakota|South Dakota|Alaska|Idaho|Maine|New Hampshire|Nebraska|New Mexico|Hawaii|West Virginia|Utah|Kansas|Arkansas|Mississippi|Iowa|Nevada|Connecticut|Oklahoma|Oregon|Kentucky|Louisiana|Alabama|South Carolina|Minnesota|Colorado|Wisconsin|Maryland|Missouri|Indiana|Tennessee|Massachusetts|Arizona|Washington|Virginia|New Jersey|Michigan|North Carolina|Georgia|Ohio|Illinois|Pennsylvania|New York|Florida|Texas|California".split("|"),
+    animal: "Axolotl|Pangolin|Narwhal|Platypus|Cassowary|Okapi|Quokka|Capybara|Tapir|Wombat|Echidna|Ocelot|Lemur|Manatee|Albatross|Pelican|Flamingo|Stingray|Barracuda|Chameleon|Iguana|Gecko|Salamander|Tarantula|Scorpion|Dog|Cat|Lion|Tiger|Bear|Wolf|Fox|Deer|Owl|Hawk|Eagle|Shark|Whale|Seal|Crab|Frog|Duck|Swan|Crow|Horse|Cow|Pig|Bat|Snake|Turtle|Spider|Ant|Bee|Fish|Penguin|Zebra|Giraffe|Monkey|Gorilla|Panda|Koala|Kangaroo|Elephant|Dolphin|Cheetah".split("|"),
+    food: "Quince|Persimmon|Kumquat|Lychee|Durian|Rambutan|Tamarind|Artichoke|Kohlrabi|Rutabaga|Parsnip|Fennel|Cardamom|Saffron|Turmeric|Couscous|Polenta|Gnocchi|Brioche|Focaccia|Baklava|Ceviche|Fondue|Apple|Bread|Pizza|Water|Milk|Rice|Egg|Meat|Cake|Corn|Pear|Soup|Tea|Salt|Sugar|Butter|Cheese|Honey|Pasta|Salad|Steak|Bacon|Toast|Juice|Coffee|Peach|Grape|Lemon|Lime|Mango|Melon|Berry|Cherry|Banana|Orange|Tomato|Potato|Carrot|Onion|Garlic|Cookie|Donut|Pie|Candy|Chocolate".split("|"),
+    color: "Vermilion|Chartreuse|Cerulean|Magenta|Periwinkle|Turquoise|Burgundy|Ochre|Indigo|Crimson|Scarlet|Amber|Teal|Mauve|Coral|Violet|Cyan|Maroon|Olive|Ivory|Blue|Red|Green|Black|White|Pink|Brown|Gray|Gold|Silver|Navy|Peach|Plum|Mint|Beige|Tan|Ruby|Jade|Lavender|Yellow|Orange|Purple".split("|"),
+    body: "Vertigo|Tinnitus|Jaundice|Edema|Anemia|Myopia|Sciatica|Eczema|Psoriasis|Asthma|Migraine|Nausea|Fatigue|Fever|Pain|Cough|Rash|Cold|Flu|Ache|Burn|Cut|Sore|Cramp|Chills|Swelling|Bruise|Itch|Spasm|Headache|Backache|Heartburn|Dizziness|Insomnia|Allergy|Sprain|Fracture|Scar|Blister".split("|"),
+    music: "Harpsichord|Theremin|Ocarina|Balalaika|Didgeridoo|Ukulele|Mandolin|Accordion|Xylophone|Oboe|Bassoon|Clarinet|Trombone|Cello|Violin|Flute|Trumpet|Guitar|Piano|Drum|Harp|Horn|Bell|Bass|Organ|Banjo|Viola|Tuba|Bugle|Lyre|Lute|Gong|Chime|Synth|Saxophone|Harmonica|Tambourine".split("|"),
+    sport: "Badminton|Lacrosse|Fencing|Curling|Biathlon|Decathlon|Water Polo|Handball|Squash|Cricket|Rugby|Archery|Rowing|Hockey|Tennis|Soccer|Golf|Boxing|Skiing|Chess|Poker|Darts|Pool|Surfing|Skating|Cycling|Running|Swimming|Diving|Bowling|Baseball|Football|Basketball|Volleyball|Wrestling|Gymnastics|Karate|Judo".split("|"),
+    space: "Ganymede|Enceladus|Callisto|Europa|Triton|Phobos|Deimos|Proxima Centauri|Andromeda|Betelgeuse|Sirius|Nebula|Quasar|Pulsar|Asteroid|Comet|Neptune|Uranus|Saturn|Jupiter|Mercury|Venus|Mars|Moon|Sun|Star|Earth|Pluto|Orbit|Nova|Galaxy|Meteor|Eclipse|Gravity|Cosmos|Orion".split("|"),
+    disney: "Ben Ali Gator|Yzma|Kronk|Gaston|Maleficent|Jafar|Scar|Ursula|Hades|Cruella|Stitch|Wall-E|Remy|Moana|Mulan|Simba|Nemo|Woody|Buzz|Elsa|Olaf|Genie|Dory|Belle|Beast|Ariel|Aladdin|Jasmine|Maui|Coco|Merida|Rapunzel|Tiana|Tarzan|Hercules|Bambi|Dumbo|Pinocchio|Cinderella|Peter Pan|Tinker Bell".split("|"),
+    general: "Astrolabe|Sextant|Obelisk|Pendulum|Telescope|Compass|Barometer|Hourglass|Sundial|Metronome|Kaleidoscope|Abacus|Anvil|Bellows|Chisel|Calipers|Water|Apple|Dog|Blue|Car|Book|Tree|Hand|Time|House|Door|Ball|Shoe|Hat|Cup|Bed|Sun|Rain|Fire|Food|Light|Sound|Wind|Stone|Wood|Metal|Glass|Paper|Cloth|Clock|Phone|Watch|Key|Lock|Bag|Box|Jar|Can|Bottle|Plate|Bowl|Fork|Spoon|Knife|Chair|Table|Desk|Lamp|Mirror|Window|Wall|Floor|Roof|Road|Bridge|River|Lake|Ocean|Mountain|Forest|Island|Desert|Cloud|Snow|Ice|Storm".split("|")
   };
 
   function getCategoryPool(promptText) {
@@ -60,7 +60,7 @@
     } catch (e) {}
   }
 
-  // Isolated Shadow DOM Rarity Picker so page styles/events never block clicks
+  // Isolated Shadow DOM Rarity Picker
   function askTargetTier() {
     return new Promise((resolve) => {
       const existing = document.getElementById("krillion-tier-host");
@@ -181,11 +181,15 @@
     });
   }
 
-  // Ask user first before modifying page or loading iframe
   const chosenTier = await askTargetTier();
   document.title = `${chosenTier.label} Mode`;
 
   const promptCache = new Map();
+
+  const getFreq = (item) => {
+    const tag = (item.tags || []).find((t) => t.startsWith("f:"));
+    return tag ? parseFloat(tag.slice(2)) : 0;
+  };
 
   const toTitleCase = (str) =>
     str
@@ -211,45 +215,86 @@
     return true;
   }
 
-  function getFastWords(promptText) {
-    if (promptCache.has(promptText)) return promptCache.get(promptText);
+  async function getSmartScoutWords(promptText, targetTierId) {
+    const cacheKey = `${targetTierId}:${promptText}`;
+    if (promptCache.has(cacheKey)) return promptCache.get(cacheKey);
 
-    const pool = getCategoryPool(promptText);
-    const list = [];
-    for (const word of pool) {
-      if (passesPromptRules(word, promptText) && !list.includes(word)) {
-        list.push(word);
-      }
+    const preferRare = targetTierId === "krillion" || targetTierId === "deepcut";
+    const isCountry = /\b(country|countries|nation|nations)\b/i.test(promptText);
+
+    if (isCountry) {
+      let countries = ALL_COUNTRIES.filter((c) => passesPromptRules(c, promptText));
+      if (!countries.length) countries = ALL_COUNTRIES;
+      if (!preferRare) countries = [...countries].reverse();
+      promptCache.set(cacheKey, countries);
+      return countries;
     }
 
-    if (!/\b(country|countries|nation|nations)\b/i.test(promptText)) {
-      const cleaned = (promptText || "")
-        .toLowerCase()
-        .replace(/name (a|an|the|something|someone|one|word for|type of|kind of)/g, "")
-        .replace(/\(.*?\)/g, "")
-        .replace(/[^a-z\s]/g, " ")
-        .trim();
+    const singleWordOnly = /single word/i.test(promptText);
+    const startsMatch = promptText.match(/starts? with(?: the letter)? ["']?([a-z])["']?/i);
+    const endsMatch = promptText.match(/ends? with(?: the letter)? ["']?([a-z])["']?/i);
+    const lenMatch = promptText.match(/\b(\d+)[\s-]letter/i);
 
-      if (cleaned) {
-        fetch(`${API_BASE}?ml=${encodeURIComponent(cleaned)}&md=f&max=40`, {
-          signal: AbortSignal.timeout(800)
-        })
-          .then((r) => (r.ok ? r.json() : []))
-          .then((data) => {
-            for (const item of data) {
-              if (item.word && /^[a-zA-Z\s-]+$/.test(item.word) && passesPromptRules(item.word, promptText)) {
-                const fmt = toTitleCase(item.word);
-                if (!list.includes(fmt)) list.push(fmt);
-              }
-            }
-          })
-          .catch(() => {});
-      }
+    const topic = (promptText || "")
+      .toLowerCase()
+      .replace(/name (a|an|the|something|someone|one|word for|type of|kind of|thing that|person who)/g, "")
+      .replace(/\b(single words? only|no repeated letters|starts? with.*|ends? with.*|\d+[\s-]letters?)\b/g, "")
+      .replace(/\(.*?\)/g, "")
+      .replace(/[^a-z\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    let spellingParam = "";
+    if (startsMatch || endsMatch || lenMatch) {
+      const len = lenMatch ? parseInt(lenMatch[1], 10) : 6;
+      const first = startsMatch ? startsMatch[1].toLowerCase() : "?";
+      const last = endsMatch ? endsMatch[1].toLowerCase() : "?";
+      const midCount = Math.max(0, len - 2);
+      spellingParam = `&sp=${len === 1 ? first : first + "?".repeat(midCount) + last}`;
     }
 
-    if (!list.length) list.push("Water", "Dog", "Apple", "Blue", "Mars");
-    promptCache.set(promptText, list);
-    return list;
+    const ranked = [];
+    if (topic || spellingParam) {
+      try {
+        const query = `${topic ? `?ml=${encodeURIComponent(topic)}` : "?ml=object"}${spellingParam}&md=fp&max=80`;
+        const res = await fetch(API_BASE + query, { signal: AbortSignal.timeout(950) });
+        if (res.ok) {
+          const data = await res.json();
+          const valid = data.filter((item) => {
+            if (!item.word || !/^[a-zA-Z\s-]+$/.test(item.word)) return false;
+            const wc = item.word.trim().split(/\s+/).length;
+            if (singleWordOnly && (wc > 1 || /-/.test(item.word))) return false;
+            if (!singleWordOnly && wc > 2) return false;
+            const f = getFreq(item);
+            if (preferRare && (f < 0.4 || f > 18)) return false;
+            if (!preferRare && f < 2) return false;
+            return passesPromptRules(item.word, promptText);
+          });
+
+          valid.sort((a, b) => {
+            const aNoun = (a.tags || []).includes("n") ? 1 : 0;
+            const bNoun = (b.tags || []).includes("n") ? 1 : 0;
+            if (aNoun !== bNoun) return bNoun - aNoun;
+            return preferRare ? getFreq(a) - getFreq(b) : getFreq(b) - getFreq(a);
+          });
+
+          for (const item of valid) {
+            const fmt = toTitleCase(item.word);
+            if (!ranked.includes(fmt)) ranked.push(fmt);
+          }
+        }
+      } catch (e) {}
+    }
+
+    let localPool = getCategoryPool(promptText).filter((w) => passesPromptRules(w, promptText));
+    if (!preferRare) localPool = [...localPool].reverse();
+    for (const w of localPool) {
+      if (!ranked.includes(w)) ranked.push(w);
+    }
+
+    if (!ranked.length) ranked.push("Water", "Dog", "Apple", "Blue", "Mars");
+    promptCache.set(cacheKey, ranked);
+    return ranked;
   }
 
   // Mount full-screen iframe
@@ -300,6 +345,26 @@
     );
   }
 
+  // Detect "The Catch" / results buttons using multiple signals (not just "other players chose this")
+  function getCatchRoundButtons(d) {
+    if (!d) return [];
+    const expandable = Array.from(d.querySelectorAll("li > button[aria-expanded], [role='listitem'] > button[aria-expanded]"));
+    if (expandable.length >= 7) return expandable;
+
+    const scoredButtons = Array.from(d.querySelectorAll("li button, [data-round] button")).filter((b) => {
+      const txt = b.textContent || "";
+      return /\+\d+|\b(krillion|deep cut|rare|schooler|plankton|players chose|other players)\b/i.test(txt);
+    });
+    return scoredButtons.length >= 7 ? scoredButtons : expandable;
+  }
+
+  function isCatchScreen(d) {
+    if (!d || !d.body) return false;
+    if (getCatchRoundButtons(d).length >= 7) return true;
+    const text = d.body.innerText || "";
+    return /\b(the catch|dive complete|share your dive)\b/i.test(text) && /\+\d+/.test(text);
+  }
+
   const waitReady = () =>
     new Promise((resolve) => {
       document.title = "⏳ Loading Krillion...";
@@ -308,15 +373,14 @@
         const w = frame.contentWindow;
         if (d && d.readyState === "complete" && d.body) {
           const hasUI =
-            d.querySelector(
-              "button.ds-begin-btn, input.ds-input, button.ds-next-btn, li > button[aria-expanded]"
-            ) ||
+            d.querySelector("button.ds-begin-btn, input.ds-input, button.ds-next-btn") ||
+            isCatchScreen(d) ||
             Array.from(d.querySelectorAll("a, button")).some(
               (el) => isVisible(el) && /play today.s daily|daily dive|dive in/i.test(el.textContent)
             );
           if (hasUI) {
             bindHumanWatch(w);
-            setTimeout(resolve, 50);
+            setTimeout(resolve, 60);
             return;
           }
         }
@@ -327,13 +391,27 @@
 
   await waitReady();
 
-  function readAllTiersFromAccordion(li, promptText, myAnswer, myScore) {
+  // Map rarity labels & score badges from "The Catch" accordion into all 5 tiers
+  function readAllTiersFromAccordion(li, promptText, myAnswer, myScore, myRarityLabel) {
     const entries = [];
     const seen = new Set();
+    const explicitTiers = {};
+
+    const mapRarityTag = (label, answer) => {
+      if (!label || !answer) return;
+      const l = label.toLowerCase();
+      if (l.includes("krillion")) explicitTiers.krillion = answer;
+      else if (l.includes("deep cut")) explicitTiers.deepcut = answer;
+      else if (l.includes("rare")) explicitTiers.rare = answer;
+      else if (l.includes("schooler")) explicitTiers.schooler = answer;
+      else if (l.includes("plankton")) explicitTiers.plankton = answer;
+    };
 
     if (myAnswer && myScore && /^\d+$/.test(myScore)) {
-      entries.push({ score: parseInt(myScore, 10), answer: myAnswer });
+      const s = parseInt(myScore, 10);
+      entries.push({ score: s, answer: myAnswer });
       seen.add(myAnswer.toLowerCase());
+      mapRarityTag(myRarityLabel, myAnswer);
     }
 
     const badges = Array.from(li.querySelectorAll("span, div, p")).filter(
@@ -345,34 +423,46 @@
       const row = badge.closest("div, li");
       if (!row) continue;
 
+      const rowText = row.innerText || "";
+      const rarityMatch = rowText.match(/\b(krillion|deep cut|rare|schooler|plankton)\b/i);
+
       let answer = null;
       const titleEl = row.querySelector(
         "p.text-foam, p[class*='text-'], span[class*='text-'], div > p:first-child"
       );
       if (titleEl && titleEl !== badge) {
         const txt = titleEl.textContent.trim();
-        if (txt && !/^\+\d+$/.test(txt) && !/other players|search all/i.test(txt)) {
+        if (
+          txt &&
+          !/^\+\d+$/.test(txt) &&
+          !/^(krillion|deep cut|rare|schooler|plankton)$/i.test(txt) &&
+          !/other players|players chose|search all/i.test(txt)
+        ) {
           answer = txt;
         }
       }
 
       if (!answer) {
-        const lines = row.innerText
+        const lines = rowText
           .split("\n")
           .map((l) => l.trim())
           .filter(
             (l) =>
               l &&
               !/^\+\d+$/.test(l) &&
-              !/other players|search all/i.test(l) &&
+              !/^(krillion|deep cut|rare|schooler|plankton)$/i.test(l) &&
+              !/other players|players chose|search all/i.test(l) &&
               l.toLowerCase() !== promptText.toLowerCase()
           );
         answer = lines[0] || null;
       }
 
-      if (answer && !seen.has(answer.toLowerCase())) {
-        seen.add(answer.toLowerCase());
-        entries.push({ score, answer });
+      if (answer) {
+        if (rarityMatch) mapRarityTag(rarityMatch[1], answer);
+        if (!seen.has(answer.toLowerCase())) {
+          seen.add(answer.toLowerCase());
+          entries.push({ score, answer });
+        }
       }
     }
 
@@ -382,22 +472,20 @@
     const n = entries.length;
 
     return {
-      krillion: entries[0].answer,
-      deepcut: entries[Math.min(1, n - 1)].answer,
-      rare: entries[Math.floor((n - 1) * 0.5)].answer,
-      schooler: entries[Math.max(0, n - 2)].answer,
-      plankton: entries[n - 1].answer
+      krillion: explicitTiers.krillion || entries[0].answer,
+      deepcut: explicitTiers.deepcut || entries[Math.min(1, n - 1)].answer,
+      rare: explicitTiers.rare || entries[Math.floor((n - 1) * 0.5)].answer,
+      schooler: explicitTiers.schooler || entries[Math.max(0, n - 2)].answer,
+      plankton: explicitTiers.plankton || entries[n - 1].answer
     };
   }
 
-  // Parallel "The Catch" Harvester: opens all 7 accordions simultaneously on frame 1
+  // Parallel "The Catch" Harvester
   async function harvestAllTiers(d) {
-    document.title = "🔍 Harvesting All Tiers (Parallel)...";
+    document.title = "🔍 Checking The Catch...";
     let btns = [];
     for (let i = 0; i < 250; i++) {
-      btns = Array.from(d.querySelectorAll("li > button[aria-expanded]")).filter((b) =>
-        /other players chose this/i.test(b.textContent)
-      );
+      btns = getCatchRoundButtons(d);
       if (btns.length >= 7) break;
       await sleep(15);
     }
@@ -420,18 +508,30 @@
         }
 
         const btn = btns[i];
-        const li = btn.parentElement;
-        const promptText = btn.querySelector("p.uppercase")?.textContent.trim() || "";
+        const li = btn.parentElement || btn;
+        const promptText =
+          btn.querySelector("p.uppercase")?.textContent.trim() ||
+          btn.innerText.split("\n")[0]?.trim() ||
+          "";
         const myAnswer = btn.querySelector("p.text-foam")?.textContent.trim() || "";
         const myScore =
           btn.querySelector("span.tabular-nums:not(.text-lumen-cyan)")?.textContent.trim() || "";
+        const myRarityMatch = (btn.innerText || "").match(
+          /\b(krillion|deep cut|rare|schooler|plankton)\b/i
+        );
 
         const hasDropdownScore = Array.from(li.querySelectorAll("span, div, p")).some(
           (el) => el.children.length === 0 && /^\+\d+$/.test(el.textContent.trim())
         );
 
-        if (hasDropdownScore) {
-          const tierMap = readAllTiersFromAccordion(li, promptText, myAnswer, myScore);
+        if (hasDropdownScore || btn.getAttribute("aria-expanded") === "true" && f > 60) {
+          const tierMap = readAllTiersFromAccordion(
+            li,
+            promptText,
+            myAnswer,
+            myScore,
+            myRarityMatch ? myRarityMatch[1] : ""
+          );
           if (tierMap) {
             results[i] = { p: promptText.toLowerCase(), tiers: tierMap };
             completed++;
@@ -466,6 +566,59 @@
     return out;
   }
 
+  // Reset via Settings UI instead of blind reload/retry
+  async function resetViaSettings(d) {
+    document.title = "⚙️ Opening Settings to Reset...";
+    const findSettingsBtn = () =>
+      Array.from(d.querySelectorAll("button, a")).find((el) => {
+        if (!isVisible(el)) return false;
+        const label = `${el.textContent || ""} ${el.getAttribute("aria-label") || ""} ${el.title || ""}`;
+        return /\bsettings\b/i.test(label);
+      });
+
+    const settingsBtn = findSettingsBtn();
+    if (settingsBtn) {
+      settingsBtn.click();
+      await sleep(250);
+
+      // Look for reset / clear progress button inside Settings modal/page
+      for (let i = 0; i < 40; i++) {
+        const resetBtn = Array.from(d.querySelectorAll("button")).find((b) => {
+          if (!isVisible(b)) return false;
+          const txt = b.textContent || "";
+          return /\b(reset|clear)\b/i.test(txt) && /\b(data|progress|dive|game|save|all|history)\b/i.test(txt);
+        });
+        if (resetBtn) {
+          resetBtn.click();
+          await sleep(200);
+
+          // Click confirmation button if a confirmation dialog pops up
+          const confirmBtn = Array.from(d.querySelectorAll("button")).find((b) => {
+            if (!isVisible(b) || b === resetBtn) return false;
+            const txt = (b.textContent || "").trim();
+            return /^(confirm|yes|reset|clear|delete)$/i.test(txt);
+          });
+          if (confirmBtn) {
+            confirmBtn.click();
+            await sleep(200);
+          }
+          break;
+        }
+        await sleep(25);
+      }
+    }
+
+    // Ensure non-script localStorage keys are clean and reload cleanly
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && key !== STORAGE_KEY) localStorage.removeItem(key);
+    }
+    sessionStorage.clear();
+
+    frame.src = "https://krillion.io";
+    await waitReady();
+  }
+
   function runGame(isScout, savedItems, tierId) {
     return new Promise((resolve) => {
       const d = frame.contentDocument;
@@ -480,6 +633,7 @@
 
       let idx = 0;
       let state = "IDLE";
+      let busy = false;
       let attemptOffset = 0;
       let lastPrompt = "";
       let submittedAt = 0;
@@ -494,8 +648,8 @@
         resolve();
       };
 
-      function tick() {
-        if (finished || isPaused()) return;
+      async function tick() {
+        if (finished || isPaused() || busy) return;
 
         const beginBtn = d.querySelector("button.ds-begin-btn");
         if (isVisible(beginBtn)) {
@@ -517,7 +671,7 @@
           return;
         }
 
-        if (d.querySelectorAll("li > button[aria-expanded]").length >= 7) {
+        if (isCatchScreen(d)) {
           finish();
           return;
         }
@@ -605,7 +759,9 @@
 
             let answerText = "";
             if (isScout) {
-              const pool = getFastWords(promptText);
+              busy = true;
+              const pool = await getSmartScoutWords(promptText, tierId);
+              busy = false;
               answerText = pool[attemptOffset % pool.length];
             } else {
               const hit = savedItems.find(
@@ -618,7 +774,7 @@
 
             lastPrompt = promptText;
             autocorrectDone = false;
-            document.title = `${isScout ? "⚡ Scout #" : `${chosenTier.label} #`}${isScout ? attemptOffset + 1 : idx}: ${answerText}`;
+            document.title = `${isScout ? "🧠 Smart Scout #" : `${chosenTier.label} #`}${isScout ? attemptOffset + 1 : idx}: ${answerText}`;
             typeValue(input, answerText);
             state = "TYPED";
           } else if (state === "TYPED" && !diveBtn.disabled) {
@@ -645,13 +801,9 @@
   }
 
   const doc1 = frame.contentDocument;
-  const isEnd =
-    doc1.querySelectorAll("li > button[aria-expanded]").length >= 7 ||
-    /dive complete|the catch/i.test(doc1.body.innerText);
-
   if (saved.length < 7) {
-    if (!isEnd) {
-      document.title = "⚡ Fast Scouting...";
+    if (!isCatchScreen(doc1)) {
+      document.title = "🧠 Smart Scouting...";
       await runGame(true, [], chosenTier.id);
     }
     saved = await harvestAllTiers(frame.contentDocument);
@@ -659,14 +811,7 @@
 
   if (!saved.length) return;
 
-  for (let i = localStorage.length - 1; i >= 0; i--) {
-    const key = localStorage.key(i);
-    if (key && key !== STORAGE_KEY) localStorage.removeItem(key);
-  }
-  sessionStorage.clear();
-
-  frame.src = "https://krillion.io";
-  await waitReady();
+  await resetViaSettings(frame.contentDocument);
 
   await runGame(false, saved, chosenTier.id);
   playChime();
