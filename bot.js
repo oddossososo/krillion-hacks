@@ -11,7 +11,6 @@
   let botActing = false;
   const isPaused = () => hardPaused || performance.now() < pauseUntil;
 
-  // Prevents bot-generated clicks/typing from triggering the human-pause listener
   const botDo = (fn) => {
     botActing = true;
     try {
@@ -228,7 +227,6 @@
     return true;
   }
 
-  // Smart Scout Dictionary Engine
   async function getSmartScoutWords(promptText, targetTierId) {
     const cacheKey = `${targetTierId}:${promptText}`;
     if (promptCache.has(cacheKey)) return promptCache.get(cacheKey);
@@ -759,7 +757,7 @@
   }
 
   // Main pipeline:
-  // 1. Run 1 (Smart Scout) -> 2. Parallel Harvest -> 3. Wipe localStorage & Reload Iframe -> 4. Run 2 (Real Dive)
+  // 1. Run 1 (Smart Scout) -> 2. Parallel Harvest -> 3. Clear all non-answer localStorage & Reload Iframe -> 4. Run 2 (Real Dive)
   const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
   let saved = raw && raw.utcDate === TODAY_UTC && Array.isArray(raw.items) ? raw.items : [];
 
@@ -778,8 +776,8 @@
 
   if (!saved.length) return;
 
-  // Wipe scout dive state from localStorage & reload the iframe for the real run
-  document.title = "🔄 Resetting Iframe for Real Run...";
+  // Clear every localStorage key that is NOT today's harvested answers, then reload iframe
+  document.title = "🔄 Clearing LocalStorage & Reloading...";
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);
     if (key && key !== STORAGE_KEY) localStorage.removeItem(key);
@@ -789,7 +787,7 @@
   frame.src = "https://krillion.io";
   await waitReady();
 
-  // Run 2: The real dive using your selected rarity tier
+  // Run 2: Play the fresh dive using your chosen rarity tier
   await runGame(false, saved, chosenTier.id);
   playChime();
   document.title = `✅ ${chosenTier.label} Done!`;
