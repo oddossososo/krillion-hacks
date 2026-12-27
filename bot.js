@@ -1,5 +1,6 @@
 (async () => {
-  const STORAGE_KEY = "krillion_v9_smart";
+  const STORAGE_KEY = "krillion_v10_smart";
+  const LEGACY_STORAGE_KEY = "krillion_v9_smart";
   const TODAY_UTC = new Date().toISOString().slice(0, 10);
   const API_BASE = ["https://", "api.", "datamuse.com", "/words"].join("");
 
@@ -309,6 +310,121 @@
     return ranked;
   }
 
+
+  // V10 intelligence layer: isolated storage, feedback learning, candidate validation,
+  // confidence scoring, telemetry, and a lightweight control dashboard.
+  const V10_MEMORY_KEY = "krillion_v10_learning";
+  const V10_STATS_KEY = "krillion_v10_stats";
+  const safeRead = (key, fallback) => {
+    try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; }
+    catch { return fallback; }
+  };
+  const learning = safeRead(V10_MEMORY_KEY, { accepted: {}, rejected: {}, tierEvidence: {} });
+  const stats = safeRead(V10_STATS_KEY, {
+    startedAt: Date.now(), attempts: 0, accepted: 0, rejected: 0,
+    cacheHits: 0, apiHits: 0, recoveries: 0, lastAction: "Starting"
+  });
+  const persistV10 = () => {
+    try {
+      localStorage.setItem(V10_MEMORY_KEY, JSON.stringify(learning));
+      localStorage.setItem(V10_STATS_KEY, JSON.stringify(stats));
+    } catch { stats.lastAction = "Storage unavailable"; }
+  };
+  const promptKey = (s) => (s || "").toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\\s+/g, " ").trim();
+  const recordFeedback = (kind, prompt, answer) => {
+    const p = promptKey(prompt), a = (answer || "").toLowerCase().trim();
+    if (!p || !a) return;
+    learning[kind][p] ||= {};
+    learning[kind][p][a] = (learning[kind][p][a] || 0) + 1;
+    stats[kind === "accepted" ? "accepted" : "rejected"]++;
+    stats.lastAction = (kind === "accepted" ? "Accepted: " : "Rejected: ") + answer;
+    persistV10();
+  };
+  const candidateConfidence = (prompt, answer, tier) => {
+    const p = promptKey(prompt), a = (answer || "").toLowerCase().trim();
+    const good = learning.accepted[p]?.[a] || 0;
+    const bad = learning.rejected[p]?.[a] || 0;
+    const evidence = learning.tierEvidence[p]?.[tier]?.[a] || 0;
+    return Math.max(0, Math.min(99, (passesPromptRules(answer, prompt) ? 58 : 0)
+      + Math.min(24, good * 8) + Math.min(18, evidence * 6) - Math.min(50, bad * 16)));
+  };
+  const validV10Candidate = (answer, prompt) => {
+    if (!answer || !passesPromptRules(answer, prompt)) return false;
+    const clean = answer.trim();
+    if (clean.length > 48 || /https?:|www\\./i.test(clean)) return false;
+    if (/\\b(country|countries|nation|nations)\\b/i.test(prompt)) {
+      return ALL_COUNTRIES.some(x => x.toLowerCase() === clean.toLowerCase());
+    }
+    return true;
+  };
+  const rememberTierEvidence = (prompt, tiers) => {
+    const p = promptKey(prompt);
+    if (!p || !tiers) return;
+    learning.tierEvidence[p] ||= {};
+    for (const [tier, answer] of Object.entries(tiers)) {
+      if (!answer) continue;
+      learning.tierEvidence[p][tier] ||= {};
+      const a = answer.toLowerCase();
+      learning.tierEvidence[p][tier][a] = (learning.tierEvidence[p][tier][a] || 0) + 1;
+    }
+    persistV10();
+  };
+  const baseScout = getSmartScoutWords;
+  getSmartScoutWords = async function(prompt, tier) {
+    const words = await baseScout(prompt, tier);
+    const valid = [...new Set(words)].filter(w => validV10Candidate(w, prompt));
+    valid.sort((a, b) => candidateConfidence(prompt, b, tier) - candidateConfidence(prompt, a, tier));
+    return valid.length ? valid : words.filter(w => passesPromptRules(w, prompt));
+  };
+
+  let v10Dashboard;
+  function renderV10Dashboard() {
+    const body = v10Dashboard?.querySelector("[data-v10-stats]");
+    if (!body) return;
+    const elapsed = Math.max(1, Math.round((Date.now() - stats.startedAt) / 1000));
+    body.textContent = `Status: ${hardPaused ? "Paused" : "Running"}
+Attempts: ${stats.attempts} · Accepted: ${stats.accepted} · Rejected: ${stats.rejected}
+Cache hits: ${stats.cacheHits} · API results: ${stats.apiHits}
+Recoveries: ${stats.recoveries} · Runtime: ${elapsed}s
+Last: ${stats.lastAction}`;
+  }
+  function mountV10Dashboard() {
+    v10Dashboard?.remove();
+    const panel = document.createElement("section");
+    panel.id = "krillion-v10-dashboard";
+    Object.assign(panel.style, {
+      position: "fixed", zIndex: "2147483646", right: "12px", bottom: "12px",
+      width: "min(290px,calc(100vw - 24px))", padding: "12px",
+      borderRadius: "12px", border: "1px solid #0284c7",
+      background: "rgba(3,18,35,.96)", color: "#e0f2fe",
+      font: "12px/1.45 system-ui,sans-serif", whiteSpace: "pre-line",
+      boxShadow: "0 8px 30px #0008"
+    });
+    const heading = document.createElement("strong");
+    heading.textContent = "⚡ KRILLION V10 INTELLIGENCE";
+    heading.style.color = "#38bdf8";
+    const body = document.createElement("div");
+    body.dataset.v10Stats = "1";
+    const controls = document.createElement("div");
+    controls.style.cssText = "display:flex;gap:6px;margin-top:8px";
+    const pause = document.createElement("button");
+    pause.textContent = "Pause / Resume";
+    pause.onclick = () => { hardPaused = !hardPaused; stats.lastAction = hardPaused ? "Paused by user" : "Resumed"; renderV10Dashboard(); };
+    const hide = document.createElement("button");
+    hide.textContent = "Hide";
+    hide.onclick = () => panel.remove();
+    for (const b of [pause, hide]) b.style.cssText = "border:1px solid #075985;border-radius:7px;background:#0c4a6e;color:white;padding:5px 8px;cursor:pointer";
+    controls.append(pause, hide);
+    panel.append(heading, body, controls);
+    document.documentElement.appendChild(panel);
+    v10Dashboard = panel;
+    renderV10Dashboard();
+  }
+  mountV10Dashboard();
+  const v10DashboardTimer = setInterval(renderV10Dashboard, 1000);
+  window.addEventListener("error", () => { stats.lastAction = "Page error detected"; persistV10(); });
+  window.addEventListener("unhandledrejection", () => { stats.lastAction = "Async error detected"; persistV10(); });
+
   // Mount full-screen iframe
   document.body.innerHTML = "";
   document.body.style.margin = "0";
@@ -574,7 +690,10 @@
     });
 
     if (out.length) {
+      for (const item of out) rememberTierEvidence(item.p, item.tiers);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items: out }));
+      stats.lastAction = `Harvested ${out.length} prompt records`;
+      persistV10();
     }
     return out;
   }
@@ -598,6 +717,7 @@
       let busy = false;
       let attemptOffset = 0;
       let lastPrompt = "";
+      let lastAnswer = "";
       let submittedAt = 0;
       let autocorrectDone = false;
       let finished = false;
@@ -625,6 +745,7 @@
         const nextBtn = d.querySelector("button.ds-next-btn");
         if (isVisible(nextBtn)) {
           if (state !== "NEXT") {
+            if (state === "SUBMITTED" && lastPrompt && lastAnswer) recordFeedback("accepted", lastPrompt, lastAnswer);
             state = "NEXT";
             attemptOffset = 0;
             autocorrectDone = false;
@@ -708,6 +829,7 @@
               (input.value !== "" && performance.now() - submittedAt > 1300));
 
           if (isScout && isError) {
+            recordFeedback("rejected", lastPrompt, lastAnswer);
             typeValue(input, "");
             attemptOffset++;
             state = "IDLE";
@@ -727,6 +849,11 @@
               const pool = await getSmartScoutWords(promptText, tierId);
               busy = false;
               answerText = pool[attemptOffset % pool.length];
+              if (!validV10Candidate(answerText, promptText)) {
+                attemptOffset++;
+                busy = false;
+                return;
+              }
             } else {
               const hit = savedItems.find(
                 (x) => x.p && promptText.toLowerCase().includes(x.p)
@@ -737,6 +864,8 @@
             }
 
             lastPrompt = promptText;
+            lastAnswer = answerText;
+            stats.lastAction = `Candidate confidence ${candidateConfidence(promptText, answerText, tierId)}%`;
             autocorrectDone = false;
             document.title = `${isScout ? "🧠 Smart Scout #" : `${chosenTier.label} #`}${isScout ? attemptOffset + 1 : idx}: ${answerText}`;
             typeValue(input, answerText);
@@ -744,6 +873,9 @@
           } else if (state === "TYPED" && !diveBtn.disabled) {
             state = "SUBMITTED";
             submittedAt = performance.now();
+            stats.attempts++;
+            stats.lastAction = `Submitted: ${input.value}`;
+            persistV10();
             botDo(() => diveBtn.click());
           }
         }
@@ -758,8 +890,16 @@
 
   // Main pipeline:
   // 1. Run 1 (Smart Scout) -> 2. Parallel Harvest -> 3. Clear all non-answer localStorage & Reload Iframe -> 4. Run 2 (Real Dive)
-  const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+  let raw = safeRead(STORAGE_KEY, null);
+  if (!raw) {
+    const legacy = safeRead(LEGACY_STORAGE_KEY, null);
+    if (legacy?.utcDate === TODAY_UTC && Array.isArray(legacy.items)) {
+      raw = legacy;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy)); } catch {}
+    }
+  }
   let saved = raw && raw.utcDate === TODAY_UTC && Array.isArray(raw.items) ? raw.items : [];
+  if (saved.length) stats.cacheHits++;
 
   if (raw && raw.utcDate !== TODAY_UTC) {
     localStorage.removeItem(STORAGE_KEY);
@@ -776,19 +916,16 @@
 
   if (!saved.length) return;
 
-  // Clear every localStorage key that is NOT today's harvested answers, then reload iframe
-  document.title = "🔄 Clearing LocalStorage & Reloading...";
-  for (let i = localStorage.length - 1; i >= 0; i--) {
-    const key = localStorage.key(i);
-    if (key && key !== STORAGE_KEY) localStorage.removeItem(key);
-  }
-  sessionStorage.clear();
-
+  // V10 preserves Krillion-owned localStorage and sessionStorage.
+  document.title = "🔄 Reloading game safely...";
   frame.src = "https://krillion.io";
   await waitReady();
 
   // Run 2: Play the fresh dive using your chosen rarity tier
   await runGame(false, saved, chosenTier.id);
   playChime();
+  stats.lastAction = `${chosenTier.label} run complete`;
+  persistV10();
+  renderV10Dashboard();
   document.title = `✅ ${chosenTier.label} Done!`;
 })();
