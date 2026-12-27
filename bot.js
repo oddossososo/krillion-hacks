@@ -609,92 +609,187 @@ Last: ${stats.lastAction}`;
     };
   }
 
-  // Parallel "The Catch" Harvester
+  // The Catch: harvest every answer exposed by each rarity filter.
+  const CATCH_TIERS = [
+    { id: "krillion", label: "One in a krillion", score: 100 },
+    { id: "deepcut", label: "Deep Cut", score: 85 },
+    { id: "rare", label: "Rare", score: 60 },
+    { id: "schooler", label: "Schooler", score: 30 },
+    { id: "plankton", label: "Plankton", score: 10 }
+  ];
+
+  const catchAnswerKey = (answer) => (answer || "").toLowerCase().replace(/\s+/g, " ").trim();
+
+  function catchFilterButton(panel, tier) {
+    return Array.from(panel.querySelectorAll("button[aria-pressed]")).find((button) => {
+      const directText = Array.from(button.childNodes)
+        .filter((node) => node.nodeType === 3)
+        .map((node) => node.textContent)
+        .join(" ")
+        .trim();
+      const label = directText || button.textContent.trim();
+      return label.toLowerCase() === tier.label.toLowerCase();
+    });
+  }
+
+  function catchScrollableAreas(panel) {
+    return Array.from(panel.querySelectorAll("*"))
+      .filter((el) => el.scrollHeight > el.clientHeight + 24)
+      .sort((a, b) => b.scrollHeight - a.scrollHeight);
+  }
+
+  function extractCatchRows(panel, promptText, tier) {
+    const found = [];
+    const seen = new Set();
+    const badges = Array.from(panel.querySelectorAll("span, div, p"))
+      .filter((el) => el.children.length === 0 && /^\+\s*\d+$/.test(el.textContent.trim()));
+
+    for (const badge of badges) {
+      const score = Number(badge.textContent.replace(/[^\d]/g, ""));
+      if (![100, 85, 60, 30, 10].includes(score)) continue;
+
+      let row = badge;
+      let answer = "";
+      for (let depth = 0; depth < 6 && row.parentElement; depth++) {
+        row = row.parentElement;
+        const lines = (row.innerText || "")
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
+        const candidate = lines.find((line) =>
+          line !== badge.textContent.trim() &&
+          !/^(one in a krillion|krillion|deep cut|rare|schooler|plankton|all)$/i.test(line) &&
+          !/other players chose|players chose|search all|^\d[\d,]*$|^answers?$/i.test(line) &&
+          line.toLowerCase() !== promptText.toLowerCase() &&
+          !/^\+\s*\d+$/.test(line)
+        );
+        if (candidate) {
+          answer = candidate;
+          break;
+        }
+      }
+
+      answer = answer.trim();
+      if (!answer || answer.length > 180) continue;
+      const key = catchAnswerKey(answer);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push({ answer, score, tier: tier.id });
+    }
+
+    return found;
+  }
+
+  async function harvestTierAnswers(panel, promptText, tier) {
+    const filter = catchFilterButton(panel, tier);
+    if (!filter) return [];
+
+    if (filter.getAttribute("aria-pressed") !== "true") {
+      botDo(() => filter.click());
+      await sleep(180);
+    }
+
+    const areas = catchScrollableAreas(panel);
+    const scrollArea = areas[0] || null;
+    const collected = new Map();
+    let unchanged = 0;
+    let previousSize = -1;
+
+    // Read each rendered batch while scrolling the answer list to its end.
+    for (let page = 0; page < 600; page++) {
+      while (isPaused()) await sleep(60);
+
+      for (const item of extractCatchRows(panel, promptText, tier)) {
+        collected.set(catchAnswerKey(item.answer), item);
+      }
+
+      if (collected.size === previousSize) unchanged++;
+      else unchanged = 0;
+      previousSize = collected.size;
+
+      if (!scrollArea || scrollArea.scrollTop + scrollArea.clientHeight >= scrollArea.scrollHeight - 4) {
+        if (unchanged >= 2) break;
+        await sleep(100);
+        const refreshed = catchScrollableAreas(panel)[0];
+        if (!refreshed || refreshed.scrollTop + refreshed.clientHeight >= refreshed.scrollHeight - 4) break;
+      } else {
+        scrollArea.scrollTop = Math.min(
+          scrollArea.scrollTop + Math.max(250, Math.floor(scrollArea.clientHeight * 0.8)),
+          scrollArea.scrollHeight
+        );
+        scrollArea.dispatchEvent(new Event("scroll", { bubbles: true }));
+        await sleep(90);
+      }
+    }
+
+    return [...collected.values()];
+  }
+
   async function harvestAllTiers(d) {
-    document.title = "🔍 Checking The Catch...";
+    document.title = "🔍 Harvesting all Catch rarity tiers...";
     let btns = [];
-    for (let i = 0; i < 250; i++) {
+    for (let i = 0; i < 300; i++) {
       btns = getCatchRoundButtons(d);
       if (btns.length >= 7) break;
-      await sleep(15);
+      await sleep(20);
+    }
+    if (btns.length < 7) {
+      stats.lastAction = "The Catch was not fully available; found " + btns.length + " rounds";
+      return [];
     }
 
-    botDo(() => {
-      for (const btn of btns) {
-        if (btn.getAttribute("aria-expanded") !== "true") {
-          btn.click();
-        }
-      }
-    });
-
-    const results = new Array(btns.length).fill(null);
-    for (let f = 0; f < 300; f++) {
-      while (isPaused()) await sleep(50);
-
-      let completed = 0;
-      for (let i = 0; i < btns.length; i++) {
-        if (results[i]) {
-          completed++;
-          continue;
-        }
-
-        const btn = btns[i];
-        const li = btn.parentElement || btn;
-        const promptText =
-          btn.querySelector("p.uppercase")?.textContent.trim() ||
-          btn.innerText.split("\n")[0]?.trim() ||
-          "";
-        const myAnswer = btn.querySelector("p.text-foam")?.textContent.trim() || "";
-        const myScore =
-          btn.querySelector("span.tabular-nums:not(.text-lumen-cyan)")?.textContent.trim() || "";
-        const myRarityMatch = (btn.innerText || "").match(
-          /\b(krillion|deep cut|rare|schooler|plankton)\b/i
-        );
-
-        const hasDropdownScore = Array.from(li.querySelectorAll("span, div, p")).some(
-          (el) => el.children.length === 0 && /^\+\d+$/.test(el.textContent.trim())
-        );
-
-        if (hasDropdownScore || (btn.getAttribute("aria-expanded") === "true" && f > 60)) {
-          const tierMap = readAllTiersFromAccordion(
-            li,
-            promptText,
-            myAnswer,
-            myScore,
-            myRarityMatch ? myRarityMatch[1] : ""
-          );
-          if (tierMap) {
-            results[i] = { p: promptText.toLowerCase(), tiers: tierMap };
-            completed++;
-          }
-        }
-      }
-
-      if (completed >= btns.length) break;
-      await sleep(15);
-    }
-
-    const out = results.map((res, i) => {
-      if (res) return res;
+    const out = [];
+    for (let i = 0; i < 7; i++) {
+      while (isPaused()) await sleep(60);
       const btn = btns[i];
-      const promptText = btn.querySelector("p.uppercase")?.textContent.trim() || "";
-      const myAnswer = btn.querySelector("p.text-foam")?.textContent.trim() || "Water";
-      return {
+      const promptText =
+        btn.querySelector("p.uppercase")?.textContent.trim() ||
+        btn.innerText.split("\n")[0]?.trim() ||
+        "";
+      if (!promptText) continue;
+
+      if (btn.getAttribute("aria-expanded") !== "true") {
+        botDo(() => btn.click());
+        await sleep(180);
+      }
+
+      const panel = btn.parentElement || btn;
+      const answers = [];
+      for (const tier of CATCH_TIERS) {
+        const batch = await harvestTierAnswers(panel, promptText, tier);
+        answers.push(...batch);
+        stats.lastAction = "Q" + (i + 1) + " " + tier.label + ": " + batch.length + " answers";
+        renderV10Dashboard();
+      }
+
+      const unique = [...new Map(
+        answers.map((item) => [catchAnswerKey(item.answer), item])
+      ).values()].sort((a, b) => b.score - a.score);
+
+      const tiers = {};
+      for (const tier of CATCH_TIERS) {
+        const match = unique.find((item) => item.score === tier.score);
+        if (match) tiers[tier.id] = match.answer;
+      }
+
+      // Fallback to the revealed answer only when a rarity filter yielded no row.
+      const revealed = btn.querySelector("p.text-foam")?.textContent.trim() || "";
+      for (const tier of CATCH_TIERS) {
+        if (!tiers[tier.id] && revealed) tiers[tier.id] = revealed;
+      }
+
+      out.push({
         p: promptText.toLowerCase(),
-        tiers: {
-          krillion: myAnswer,
-          deepcut: myAnswer,
-          rare: myAnswer,
-          schooler: myAnswer,
-          plankton: myAnswer
-        }
-      };
-    });
+        tiers,
+        answers: unique.map(({ answer, score, tier }) => ({ answer, score, tier }))
+      });
+    }
 
     if (out.length) {
       for (const item of out) rememberTierEvidence(item.p, item.tiers);
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items: out }));
-      stats.lastAction = `Harvested ${out.length} prompt records`;
+      stats.lastAction = "Harvested " + out.length + " Catch questions / " +
+        out.reduce((sum, item) => sum + (item.answers?.length || 0), 0) + " answer records";
       persistV10();
     }
     return out;
