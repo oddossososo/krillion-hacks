@@ -1,6 +1,5 @@
 (async () => {
-  const STORAGE_KEY = "krillion_v5_daily";
-  // Use UTC date ("YYYY-MM-DD") so Adelaide local timezone rollover never breaks daily reset
+  const STORAGE_KEY = "krillion_v6_daily";
   const TODAY_UTC = new Date().toISOString().slice(0, 10);
   const API_BASE = ["https://", "api.", "datamuse.com", "/words"].join("");
 
@@ -27,8 +26,9 @@
     general: "Water|Apple|Dog|Blue|Car|Book|Tree|Hand|Time|House|Door|Ball|Shoe|Hat|Cup|Bed|Sun|Rain|Fire|Food|Light|Sound|Wind|Stone|Wood|Metal|Glass|Paper|Cloth|Clock|Phone|Watch|Key|Lock|Bag|Box|Jar|Can|Bottle|Plate|Bowl|Fork|Spoon|Knife|Chair|Table|Desk|Lamp|Mirror|Window|Wall|Floor|Roof|Road|Bridge|River|Lake|Ocean|Mountain|Forest|Island|Desert|Cloud|Snow|Ice|Storm".split("|")
   };
 
-  function getCategoryFallback(promptText) {
+  function getCategoryPool(promptText) {
     const l = (promptText || "").toLowerCase();
+    if (/\b(country|countries|nation|nations)\b/.test(l)) return ALL_COUNTRIES;
     let cat = "general";
     if (/\b(u\.?s\.?\s*state|american state|states)\b/.test(l)) cat = "state";
     else if (/\b(animal|mammal|bird|reptile|insect|fish|creature|pet)\b/.test(l)) cat = "animal";
@@ -60,13 +60,113 @@
     } catch (e) {}
   }
 
-  const promptCache = new Map();
-  let apiCoreBank = null;
+  // Pre-Dive Tier Selection Panel
+  function askTargetTier() {
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      Object.assign(overlay.style, {
+        position: "fixed",
+        inset: "0",
+        zIndex: "999999",
+        background: "rgba(3, 12, 24, 0.88)",
+        backdropFilter: "blur(6px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontFamily: "system-ui, -apple-system, sans-serif"
+      });
 
-  const getFreq = (item) => {
-    const tag = (item.tags || []).find((t) => t.startsWith("f:"));
-    return tag ? parseFloat(tag.slice(2)) : 0;
-  };
+      const card = document.createElement("div");
+      Object.assign(card.style, {
+        background: "#07192c",
+        border: "2px solid #0284c7",
+        borderRadius: "16px",
+        padding: "22px 24px",
+        width: "320px",
+        maxWidth: "90vw",
+        boxShadow: "0 16px 40px rgba(0, 0, 0, 0.65)",
+        color: "#f0f9ff",
+        textAlign: "center"
+      });
+
+      const title = document.createElement("div");
+      title.textContent = "🌊 Choose Target Dive Tier";
+      Object.assign(title.style, {
+        fontSize: "17px",
+        fontWeight: "800",
+        letterSpacing: "0.03em",
+        marginBottom: "6px",
+        color: "#38bdf8"
+      });
+
+      const sub = document.createElement("div");
+      sub.textContent = "Select which rarity tier to play for this dive:";
+      Object.assign(sub.style, {
+        fontSize: "12px",
+        color: "#94a3b8",
+        marginBottom: "16px"
+      });
+
+      const tiers = [
+        { id: "krillion", label: "🦐 Krillions", desc: "Top rarity (+100)", color: "#0284c7" },
+        { id: "deepcut", label: "🎣 Deep Cuts", desc: "Second rarity (~85)", color: "#0d9488" },
+        { id: "rare", label: "🦑 Rares", desc: "Mid-high rarity (~60)", color: "#7c3aed" },
+        { id: "schooler", label: "🐟 Schoolers", desc: "Moderate rarity (~35)", color: "#d97706" },
+        { id: "plankton", label: "🦠 Planktons", desc: "Most common (~10)", color: "#475569" }
+      ];
+
+      const btnWrap = document.createElement("div");
+      Object.assign(btnWrap.style, {
+        display: "flex",
+        flexDirection: "column",
+        gap: "9px"
+      });
+
+      tiers.forEach((t) => {
+        const btn = document.createElement("button");
+        Object.assign(btn.style, {
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          width: "100%",
+          padding: "11px 14px",
+          borderRadius: "10px",
+          border: "1px solid rgba(255,255,255,0.12)",
+          background: t.color,
+          color: "#ffffff",
+          fontWeight: "700",
+          fontSize: "14px",
+          cursor: "pointer"
+        });
+
+        btn.onmouseenter = () => (btn.style.filter = "brightness(1.12)");
+        btn.onmouseleave = () => (btn.style.filter = "none");
+        btn.onclick = () => {
+          overlay.remove();
+          resolve(t);
+        };
+
+        const left = document.createElement("span");
+        left.textContent = t.label;
+        const right = document.createElement("span");
+        right.textContent = t.desc;
+        Object.assign(right.style, {
+          fontSize: "11px",
+          opacity: "0.85",
+          fontWeight: "500"
+        });
+
+        btn.append(left, right);
+        btnWrap.appendChild(btn);
+      });
+
+      card.append(title, sub, btnWrap);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+    });
+  }
+
+  const promptCache = new Map();
 
   const toTitleCase = (str) =>
     str
@@ -74,24 +174,6 @@
       .split(/\s+/)
       .map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase())
       .join(" ");
-
-  async function fetchJson(url) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(900) });
-      return res.ok ? await res.json() : [];
-    } catch (e) {
-      return [];
-    }
-  }
-
-  const coreBankPromise = (async () => {
-    const data = await fetchJson(`${API_BASE}?ml=object&md=f&max=90`);
-    apiCoreBank = data
-      .filter((item) => item.word && /^[a-zA-Z]+$/.test(item.word))
-      .sort((a, b) => getFreq(b) - getFreq(a))
-      .map((item) => toTitleCase(item.word));
-    return apiCoreBank;
-  })();
 
   function passesPromptRules(word, promptText) {
     const singleWordOnly = /single word/i.test(promptText);
@@ -110,64 +192,40 @@
     return true;
   }
 
-  async function getDictWords(promptText) {
+  // Zero-latency local category lookup first + non-blocking Datamuse backup
+  function getFastWords(promptText) {
     if (promptCache.has(promptText)) return promptCache.get(promptText);
 
-    if (/\b(country|countries|nation|nations)\b/i.test(promptText)) {
-      const filteredCountries = ALL_COUNTRIES.filter((c) => passesPromptRules(c, promptText));
-      const result = filteredCountries.length ? filteredCountries : ALL_COUNTRIES;
-      promptCache.set(promptText, result);
-      return result;
-    }
-
-    const singleWordOnly = /single word/i.test(promptText);
-    const startsMatch = promptText.match(/starts? with(?: the letter)? ["']?([a-z])["']?/i);
-    const endsMatch = promptText.match(/ends? with(?: the letter)? ["']?([a-z])["']?/i);
-    const lenMatch = promptText.match(/\b(\d+)[\s-]letter/i);
-
-    const cleaned = (promptText || "")
-      .toLowerCase()
-      .replace(/name (a|an|the|something|someone|one|word for|type of|kind of)/g, "")
-      .replace(/\(.*?\)/g, "")
-      .replace(/[^a-z\s]/g, " ")
-      .trim();
-
+    const pool = getCategoryPool(promptText);
     const list = [];
-    let spellingParam = "";
-    if (startsMatch || endsMatch || lenMatch) {
-      const len = lenMatch ? parseInt(lenMatch[1], 10) : 6;
-      const first = startsMatch ? startsMatch[1].toLowerCase() : "?";
-      const last = endsMatch ? endsMatch[1].toLowerCase() : "?";
-      const midCount = Math.max(0, len - 2);
-      spellingParam = `&sp=${len === 1 ? first : first + "?".repeat(midCount) + last}`;
-    }
-
-    if (cleaned || spellingParam) {
-      const query = `${cleaned ? `?ml=${encodeURIComponent(cleaned)}` : "?ml=thing"}${spellingParam}&md=f&max=70`;
-      const data = await fetchJson(API_BASE + query);
-
-      data
-        .filter(
-          (item) =>
-            item.word &&
-            /^[a-zA-Z\s-]+$/.test(item.word) &&
-            (singleWordOnly || item.word.trim().split(/\s+/).length <= 2) &&
-            getFreq(item) >= 0.8 &&
-            passesPromptRules(item.word, promptText)
-        )
-        .sort((a, b) => getFreq(b) - getFreq(a))
-        .forEach((item) => {
-          const formatted = toTitleCase(item.word);
-          if (!list.includes(formatted)) list.push(formatted);
-        });
-    }
-
-    const combinedBackup = getCategoryFallback(promptText).concat(
-      apiCoreBank || (await coreBankPromise)
-    );
-    for (const word of combinedBackup) {
+    for (const word of pool) {
       if (passesPromptRules(word, promptText) && !list.includes(word)) {
         list.push(word);
+      }
+    }
+
+    if (!/\b(country|countries|nation|nations)\b/i.test(promptText)) {
+      const cleaned = (promptText || "")
+        .toLowerCase()
+        .replace(/name (a|an|the|something|someone|one|word for|type of|kind of)/g, "")
+        .replace(/\(.*?\)/g, "")
+        .replace(/[^a-z\s]/g, " ")
+        .trim();
+
+      if (cleaned) {
+        fetch(`${API_BASE}?ml=${encodeURIComponent(cleaned)}&md=f&max=40`, {
+          signal: AbortSignal.timeout(800)
+        })
+          .then((r) => (r.ok ? r.json() : []))
+          .then((data) => {
+            for (const item of data) {
+              if (item.word && /^[a-zA-Z\s-]+$/.test(item.word) && passesPromptRules(item.word, promptText)) {
+                const fmt = toTitleCase(item.word);
+                if (!list.includes(fmt)) list.push(fmt);
+              }
+            }
+          })
+          .catch(() => {});
       }
     }
 
@@ -176,7 +234,7 @@
     return list;
   }
 
-  // Mount full-screen iframe
+  // Mount full-screen iframe & ask user which tier to dive for
   document.body.innerHTML = "";
   document.body.style.margin = "0";
   document.body.style.overflow = "hidden";
@@ -190,6 +248,9 @@
     display: "block"
   });
   document.body.appendChild(frame);
+
+  const chosenTier = await askTargetTier();
+  document.title = `${chosenTier.label} Mode`;
 
   function bindHumanWatch(win) {
     if (win._kBound) return;
@@ -226,7 +287,7 @@
 
   const waitReady = () =>
     new Promise((resolve) => {
-      document.title = "⏳ Waiting for Krillion...";
+      document.title = "⏳ Loading Krillion...";
       const check = () => {
         const d = frame.contentDocument;
         const w = frame.contentWindow;
@@ -240,43 +301,83 @@
             );
           if (hasUI) {
             bindHumanWatch(w);
-            setTimeout(resolve, 150);
+            setTimeout(resolve, 50);
             return;
           }
         }
-        setTimeout(check, 20);
+        setTimeout(check, 16);
       };
       check();
     });
 
   await waitReady();
 
-  function readOpenAccordion(li) {
-    const badge = Array.from(li.querySelectorAll("span, div, p")).find(
-      (el) => el.children.length === 0 && el.textContent.trim() === "+100"
-    );
-    if (!badge) return null;
+  function readAllTiersFromAccordion(li, promptText, myAnswer, myScore) {
+    const entries = [];
+    const seen = new Set();
 
-    const row = badge.closest("div, li");
-    if (!row) return null;
-
-    const titleEl = row.querySelector(
-      "p.text-foam, p[class*='text-'], span[class*='text-'], div > p:first-child"
-    );
-    if (titleEl && titleEl !== badge) {
-      const txt = titleEl.textContent.trim();
-      if (txt && txt !== "+100" && !/other players|search all/i.test(txt)) return txt;
+    if (myAnswer && myScore && /^\d+$/.test(myScore)) {
+      entries.push({ score: parseInt(myScore, 10), answer: myAnswer });
+      seen.add(myAnswer.toLowerCase());
     }
 
-    const lines = row.innerText
-      .split("\n")
-      .map((l) => l.trim())
-      .filter((l) => l && l !== "+100" && !/other players|search all/i.test(l));
-    return lines[0] || null;
+    const badges = Array.from(li.querySelectorAll("span, div, p")).filter(
+      (el) => el.children.length === 0 && /^\+\d+$/.test(el.textContent.trim())
+    );
+
+    for (const badge of badges) {
+      const score = parseInt(badge.textContent.trim().slice(1), 10);
+      const row = badge.closest("div, li");
+      if (!row) continue;
+
+      let answer = null;
+      const titleEl = row.querySelector(
+        "p.text-foam, p[class*='text-'], span[class*='text-'], div > p:first-child"
+      );
+      if (titleEl && titleEl !== badge) {
+        const txt = titleEl.textContent.trim();
+        if (txt && !/^\+\d+$/.test(txt) && !/other players|search all/i.test(txt)) {
+          answer = txt;
+        }
+      }
+
+      if (!answer) {
+        const lines = row.innerText
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(
+            (l) =>
+              l &&
+              !/^\+\d+$/.test(l) &&
+              !/other players|search all/i.test(l) &&
+              l.toLowerCase() !== promptText.toLowerCase()
+          );
+        answer = lines[0] || null;
+      }
+
+      if (answer && !seen.has(answer.toLowerCase())) {
+        seen.add(answer.toLowerCase());
+        entries.push({ score, answer });
+      }
+    }
+
+    if (!entries.length) return null;
+
+    entries.sort((a, b) => b.score - a.score);
+    const n = entries.length;
+
+    return {
+      krillion: entries[0].answer,
+      deepcut: entries[Math.min(1, n - 1)].answer,
+      rare: entries[Math.floor((n - 1) * 0.5)].answer,
+      schooler: entries[Math.max(0, n - 2)].answer,
+      plankton: entries[n - 1].answer
+    };
   }
 
-  async function harvestAnswers(d) {
-    document.title = "🔍 Harvesting...";
+  // Parallel "The Catch" Harvester: opens all 7 accordions simultaneously on frame 1
+  async function harvestAllTiers(d) {
+    document.title = "🔍 Harvesting All Tiers (Parallel)...";
     let btns = [];
     for (let i = 0; i < 250; i++) {
       btns = Array.from(d.querySelectorAll("li > button[aria-expanded]")).filter((b) =>
@@ -286,33 +387,63 @@
       await sleep(15);
     }
 
-    const out = [];
-    for (let i = 0; i < btns.length; i++) {
+    for (const btn of btns) {
+      if (btn.getAttribute("aria-expanded") !== "true") {
+        btn.click();
+      }
+    }
+
+    const results = new Array(btns.length).fill(null);
+    for (let f = 0; f < 300; f++) {
       while (isPaused()) await sleep(50);
 
-      const btn = btns[i];
-      const li = btn.parentElement;
-      const promptText = btn.querySelector("p.uppercase")?.textContent.trim() || "";
-      const myAnswer = btn.querySelector("p.text-foam")?.textContent.trim();
-      const myScore = btn
-        .querySelector("span.tabular-nums:not(.text-lumen-cyan)")
-        ?.textContent.trim();
+      let completed = 0;
+      for (let i = 0; i < btns.length; i++) {
+        if (results[i]) {
+          completed++;
+          continue;
+        }
 
-      if (myScore === "100" && myAnswer) {
-        out.push({ p: promptText.toLowerCase(), a: myAnswer });
-        continue;
+        const btn = btns[i];
+        const li = btn.parentElement;
+        const promptText = btn.querySelector("p.uppercase")?.textContent.trim() || "";
+        const myAnswer = btn.querySelector("p.text-foam")?.textContent.trim() || "";
+        const myScore =
+          btn.querySelector("span.tabular-nums:not(.text-lumen-cyan)")?.textContent.trim() || "";
+
+        const hasDropdownScore = Array.from(li.querySelectorAll("span, div, p")).some(
+          (el) => el.children.length === 0 && /^\+\d+$/.test(el.textContent.trim())
+        );
+
+        if (hasDropdownScore) {
+          const tierMap = readAllTiersFromAccordion(li, promptText, myAnswer, myScore);
+          if (tierMap) {
+            results[i] = { p: promptText.toLowerCase(), tiers: tierMap };
+            completed++;
+          }
+        }
       }
 
-      if (btn.getAttribute("aria-expanded") !== "true") btn.click();
-
-      let topAnswer = null;
-      for (let f = 0; f < 250; f++) {
-        await sleep(10);
-        topAnswer = readOpenAccordion(li);
-        if (topAnswer) break;
-      }
-      if (topAnswer) out.push({ p: promptText.toLowerCase(), a: topAnswer });
+      if (completed >= btns.length) break;
+      await sleep(15);
     }
+
+    const out = results.map((res, i) => {
+      if (res) return res;
+      const btn = btns[i];
+      const promptText = btn.querySelector("p.uppercase")?.textContent.trim() || "";
+      const myAnswer = btn.querySelector("p.text-foam")?.textContent.trim() || "Water";
+      return {
+        p: promptText.toLowerCase(),
+        tiers: {
+          krillion: myAnswer,
+          deepcut: myAnswer,
+          rare: myAnswer,
+          schooler: myAnswer,
+          plankton: myAnswer
+        }
+      };
+    });
 
     if (out.length) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items: out }));
@@ -320,7 +451,7 @@
     return out;
   }
 
-  function runGame(isScout, savedItems) {
+  function runGame(isScout, savedItems, tierId) {
     return new Promise((resolve) => {
       const d = frame.contentDocument;
       const w = frame.contentWindow;
@@ -334,7 +465,6 @@
 
       let idx = 0;
       let state = "IDLE";
-      let busy = false;
       let attemptOffset = 0;
       let lastPrompt = "";
       let submittedAt = 0;
@@ -349,8 +479,8 @@
         resolve();
       };
 
-      async function tick() {
-        if (finished || isPaused() || busy) return;
+      function tick() {
+        if (finished || isPaused()) return;
 
         const beginBtn = d.querySelector("button.ds-begin-btn");
         if (isVisible(beginBtn)) {
@@ -415,7 +545,6 @@
 
           const bodyLower = d.body.innerText.toLowerCase();
 
-          // Accept autocorrect if prompted
           if (
             state === "SUBMITTED" &&
             !autocorrectDone &&
@@ -437,7 +566,6 @@
             return;
           }
 
-          // Retry next candidate if rejected during scout
           const isError =
             state === "SUBMITTED" &&
             promptText === lastPrompt &&
@@ -462,21 +590,20 @@
 
             let answerText = "";
             if (isScout) {
-              busy = true;
-              const pool = await getDictWords(promptText);
-              busy = false;
+              const pool = getFastWords(promptText);
               answerText = pool[attemptOffset % pool.length];
             } else {
               const hit = savedItems.find(
                 (x) => x.p && promptText.toLowerCase().includes(x.p)
               );
-              answerText = hit ? hit.a : savedItems[idx].a;
+              const entry = hit || savedItems[idx];
+              answerText = entry.tiers[tierId] || entry.tiers.krillion;
               idx++;
             }
 
             lastPrompt = promptText;
             autocorrectDone = false;
-            document.title = `${isScout ? "📖 Scout #" : "🦐 700 #"}${isScout ? attemptOffset + 1 : idx}: ${answerText}`;
+            document.title = `${isScout ? "⚡ Scout #" : `${chosenTier.label} #`}${isScout ? attemptOffset + 1 : idx}: ${answerText}`;
             typeValue(input, answerText);
             state = "TYPED";
           } else if (state === "TYPED" && !diveBtn.disabled) {
@@ -494,7 +621,7 @@
     });
   }
 
-  // Main pipeline: Validate against UTC date ("YYYY-MM-DD")
+  // Main pipeline
   const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
   let saved = raw && raw.utcDate === TODAY_UTC && Array.isArray(raw.items) ? raw.items : [];
 
@@ -509,10 +636,10 @@
 
   if (saved.length < 7) {
     if (!isEnd) {
-      document.title = "📖 Scouting...";
-      await runGame(true, []);
+      document.title = "⚡ Fast Scouting...";
+      await runGame(true, [], chosenTier.id);
     }
-    saved = await harvestAnswers(frame.contentDocument);
+    saved = await harvestAllTiers(frame.contentDocument);
   }
 
   if (!saved.length) return;
@@ -523,12 +650,10 @@
   }
   sessionStorage.clear();
 
-  frame.src = "about:blank";
-  await sleep(80);
   frame.src = "https://krillion.io";
   await waitReady();
 
-  await runGame(false, saved);
+  await runGame(false, saved, chosenTier.id);
   playChime();
-  document.title = "✅ 700/700 Done!";
+  document.title = `✅ ${chosenTier.label} Done!`;
 })();
