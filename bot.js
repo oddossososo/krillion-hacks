@@ -324,7 +324,9 @@
     startedAt: Date.now(), attempts: 0, accepted: 0, rejected: 0,
     cacheHits: 0, apiHits: 0, recoveries: 0, lastAction: "Starting"
   });
+  let answerOnlyStorageMode = false;
   const persistV10 = () => {
+    if (answerOnlyStorageMode) return;
     try {
       localStorage.setItem(V10_MEMORY_KEY, JSON.stringify(learning));
       localStorage.setItem(V10_STATS_KEY, JSON.stringify(stats));
@@ -888,8 +890,30 @@ Last: ${stats.lastAction}`;
     });
   }
 
+  // Preserve only the answer caches across the clean second run.
+  const clearLocalStorageExceptAnswers = (items) => {
+    const keep = new Map();
+    try {
+      for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
+        const value = localStorage.getItem(key);
+        if (value !== null) keep.set(key, value);
+      }
+      if (Array.isArray(items) && items.length) {
+        keep.set(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items }));
+      }
+      localStorage.clear();
+      for (const [key, value] of keep) localStorage.setItem(key, value);
+      answerOnlyStorageMode = true;
+      stats.lastAction = "Cleared localStorage; preserved answer caches";
+      return true;
+    } catch (error) {
+      stats.lastAction = "Could not clear localStorage: " + (error?.message || "storage error");
+      return false;
+    }
+  };
+
   // Main pipeline:
-  // 1. Run 1 (Smart Scout) -> 2. Parallel Harvest -> 3. Clear all non-answer localStorage & Reload Iframe -> 4. Run 2 (Real Dive)
+  // 1. Run 1 (Smart Scout) -> 2. Parallel Harvest -> 3. Clear localStorage except answer caches -> 4. Reload Iframe -> 5. Run 2 with saved answers
   let raw = safeRead(STORAGE_KEY, null);
   if (!raw) {
     const legacy = safeRead(LEGACY_STORAGE_KEY, null);
@@ -916,8 +940,10 @@ Last: ${stats.lastAction}`;
 
   if (!saved.length) return;
 
-  // V10 preserves Krillion-owned localStorage and sessionStorage.
-  document.title = "🔄 Reloading game safely...";
+  // Clear this origin's localStorage, restoring only the saved answer caches.
+  // The in-memory 'saved' array remains available for the second run.
+  clearLocalStorageExceptAnswers(saved);
+  document.title = "🔄 Reloading game with saved answers...";
   frame.src = "https://krillion.io";
   await waitReady();
 
