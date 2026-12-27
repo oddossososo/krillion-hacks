@@ -1,36 +1,67 @@
 (async () => {
-  const STORAGE_KEY = "krillion_v4_daily";
+  const STORAGE_KEY = "krillion_v5_daily";
   const TODAY = new Date().toDateString();
-  const API_BASE = "https://datamuse.com";
+  const API_BASE = ["https://", "api.", "datamuse.com", "/words"].join("");
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const isVisible = (el) => el && !el.disabled && el.offsetParent !== null;
 
   let pauseUntil = 0;
-  const isPaused = () => performance.now() < pauseUntil;
+  let hardPaused = false;
+  const isPaused = () => hardPaused || performance.now() < pauseUntil;
+
+  // Expanded built-in category lexicon (instant 0ms backup if API is slow or blocked by CSP)
+  const LEX = {
+    country: "France|Canada|Japan|Brazil|Spain|Italy|India|China|Egypt|Peru|Cuba|Chile|Fiji|Chad|Mali|Oman|Norway|Sweden|Poland|Greece|Turkey|Mexico|Kenya|Ghana|Nepal|Laos|Qatar|Yemen|Iran|Iraq|Syria|Jordan|Israel|Cyprus|Malta|Iceland|Ireland|Germany|Russia|Ukraine|Austria|Belgium|Denmark|Finland|Hungary|Romania|Serbia|Croatia|Albania|Georgia|Armenia|Vietnam|Thailand|Malaysia|Singapore|Indonesia|Australia|Argentina|Colombia|Venezuela|Ecuador|Bolivia|Paraguay|Uruguay|Morocco|Algeria|Tunisia|Libya|Sudan|Nigeria|Ethiopia|Tanzania|Uganda|Angola|Zambia|Zimbabwe|Namibia|Botswana".split("|"),
+    state: "Texas|Ohio|Utah|Iowa|Maine|Idaho|Florida|Georgia|Oregon|Nevada|Alaska|Hawaii|Kansas|Arizona|Vermont|Wyoming|Montana|Alabama|Indiana|Michigan|Virginia|Maryland|Colorado|Missouri|Nebraska|Oklahoma|Kentucky|Delaware|New York|New Jersey|California|Washington|Minnesota|Wisconsin|Tennessee|Louisiana|Arkansas|Illinois|Pennsylvania|Massachusetts|Connecticut|New Mexico|North Dakota|South Dakota|North Carolina|South Carolina|West Virginia|New Hampshire|Rhode Island".split("|"),
+    animal: "Dog|Cat|Lion|Tiger|Bear|Wolf|Fox|Deer|Elk|Owl|Hawk|Eagle|Shark|Whale|Seal|Crab|Frog|Toad|Duck|Swan|Crow|Dove|Goat|Sheep|Horse|Cow|Pig|Bat|Rat|Mouse|Snake|Lizard|Turtle|Spider|Ant|Bee|Wasp|Moth|Fly|Worm|Fish|Salmon|Trout|Tuna|Squid|Octopus|Lobster|Shrimp|Penguin|Zebra|Giraffe|Monkey|Gorilla|Panda|Koala|Kangaroo|Elephant|Rhino|Hippo|Camel|Llama|Dolphin|Cheetah|Leopard".split("|"),
+    food: "Apple|Bread|Pizza|Water|Milk|Rice|Egg|Meat|Cake|Corn|Pear|Soup|Tea|Salt|Sugar|Butter|Cheese|Honey|Pasta|Salad|Steak|Bacon|Toast|Juice|Coffee|Soda|Wine|Beer|Peach|Grape|Lemon|Lime|Mango|Melon|Berry|Cherry|Banana|Orange|Tomato|Potato|Carrot|Onion|Garlic|Pepper|Bean|Pea|Nut|Almond|Walnut|Peanut|Oat|Wheat|Flour|Oil|Vinegar|Mustard|Ketchup|Cookie|Donut|Pie|Candy|Chocolate|Ice Cream".split("|"),
+    color: "Blue|Red|Green|Black|White|Pink|Brown|Gray|Gold|Silver|Cyan|Teal|Lime|Navy|Olive|Coral|Peach|Plum|Mint|Ivory|Beige|Tan|Amber|Ruby|Jade|Violet|Indigo|Maroon|Crimson|Scarlet|Magenta|Turquoise|Lavender|Yellow|Orange|Purple".split("|"),
+    body: "Fever|Pain|Cough|Rash|Cold|Flu|Ache|Burn|Cut|Sore|Cramp|Chills|Nausea|Fatigue|Swelling|Bruise|Itch|Spasm|Vertigo|Headache|Backache|Heartburn|Dizziness|Insomnia|Allergy|Asthma|Migraine|Sprain|Fracture|Scar|Blister".split("|"),
+    music: "Piano|Guitar|Drum|Flute|Violin|Harp|Horn|Bell|Bass|Song|Organ|Banjo|Cello|Viola|Oboe|Tuba|Bugle|Lyre|Lute|Gong|Chime|Synth|Trumpet|Clarinet|Trombone|Saxophone|Accordion|Harmonica|Ukulele|Mandolin|Xylophone|Tambourine".split("|"),
+    sport: "Soccer|Tennis|Golf|Rugby|Hockey|Boxing|Skiing|Rowing|Chess|Poker|Darts|Pool|Surfing|Skating|Cycling|Running|Swimming|Diving|Fencing|Archery|Bowling|Cricket|Baseball|Football|Basketball|Volleyball|Badminton|Wrestling|Gymnastics|Karate|Judo".split("|"),
+    space: "Mars|Moon|Sun|Star|Earth|Venus|Saturn|Pluto|Comet|Orbit|Nova|Nebula|Galaxy|Quasar|Pulsar|Meteor|Asteroid|Eclipse|Gravity|Cosmos|Jupiter|Mercury|Uranus|Neptune|Andromeda|Orion".split("|"),
+    disney: "Simba|Nemo|Woody|Buzz|Elsa|Olaf|Mulan|Stitch|Genie|Dory|Belle|Beast|Ariel|Aladdin|Jasmine|Moana|Maui|Coco|wall-e|Remy|Merida|Rapunzel|Tiana|Tarzan|Hercules|Bambi|Dumbo|Pinocchio|Cinderella|Peter Pan|Tinker Bell|Donald Duck|Mickey Mouse|Goofy|Pluto".split("|"),
+    general: "Water|Apple|Dog|Blue|Car|Book|Tree|Hand|Time|House|Door|Ball|Shoe|Hat|Cup|Bed|Sun|Rain|Fire|Food|Light|Sound|Wind|Stone|Wood|Metal|Glass|Paper|Cloth|Clock|Phone|Watch|Key|Lock|Bag|Box|Jar|Can|Bottle|Plate|Bowl|Fork|Spoon|Knife|Chair|Table|Desk|Lamp|Mirror|Window|Wall|Floor|Roof|Road|Bridge|River|Lake|Ocean|Mountain|Forest|Island|Desert|Cloud|Snow|Ice|Storm".split("|")
+  };
+
+  function getCategoryFallback(promptText) {
+    const l = (promptText || "").toLowerCase();
+    let cat = "general";
+    if (/\b(country|countries|nation|nations)\b/.test(l)) cat = "country";
+    else if (/\b(u\.?s\.?\s*state|american state|states)\b/.test(l)) cat = "state";
+    else if (/\b(animal|mammal|bird|reptile|insect|fish|creature|pet)\b/.test(l)) cat = "animal";
+    else if (/\b(food|fruit|vegetable|dish|meal|snack|drink|beverage|eat|cook|ingredient)\b/.test(l)) cat = "food";
+    else if (/\b(colou?r|hue|shade)\b/.test(l)) cat = "color";
+    else if (/\b(symptom|disease|illness|medical|body|health|pregnancy|pain)\b/.test(l)) cat = "body";
+    else if (/\b(instrument|music|song|orchestra|band)\b/.test(l)) cat = "music";
+    else if (/\b(sport|game|olympic|athlete|ball)\b/.test(l)) cat = "sport";
+    else if (/\b(planet|moon|star|space|galaxy|astronomy|constellation)\b/.test(l)) cat = "space";
+    else if (/\b(disney|pixar|animated|cartoon)\b/.test(l)) cat = "disney";
+    return LEX[cat].concat(LEX.general);
+  }
 
   // Two-tone Web Audio completion chime
   function playChime() {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      [523.25, 783.99].forEach((freq, i) => {
+      [587.33, 880].forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = "sine";
         osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.14);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.35);
+        gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.12 + 0.32);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(ctx.currentTime + i * 0.14);
-        osc.stop(ctx.currentTime + i * 0.14 + 0.36);
+        osc.start(ctx.currentTime + i * 0.12);
+        osc.stop(ctx.currentTime + i * 0.12 + 0.33);
       });
     } catch (e) {}
   }
 
-  // Dictionary helpers
   const promptCache = new Map();
-  let coreBank = null;
+  let apiCoreBank = null;
 
   const getFreq = (item) => {
     const tag = (item.tags || []).find((t) => t.startsWith("f:"));
@@ -46,7 +77,7 @@
 
   async function fetchJson(url) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(1500) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(900) });
       return res.ok ? await res.json() : [];
     } catch (e) {
       return [];
@@ -55,11 +86,11 @@
 
   const coreBankPromise = (async () => {
     const data = await fetchJson(`${API_BASE}?ml=object&md=f&max=90`);
-    coreBank = data
+    apiCoreBank = data
       .filter((item) => item.word && /^[a-zA-Z]+$/.test(item.word))
       .sort((a, b) => getFreq(b) - getFreq(a))
       .map((item) => toTitleCase(item.word));
-    return coreBank;
+    return apiCoreBank;
   })();
 
   function passesPromptRules(word, promptText) {
@@ -70,6 +101,7 @@
     const lenMatch = promptText.match(/\b(\d+)[\s-]letter/i);
 
     const clean = word.toLowerCase().replace(/[^a-z]/g, "");
+    if (!clean) return false;
     if (singleWordOnly && /\s|-/.test(word)) return false;
     if (noRepeatedLetters && new Set(clean).size !== clean.length) return false;
     if (startsMatch && !clean.startsWith(startsMatch[1].toLowerCase())) return false;
@@ -83,6 +115,7 @@
 
     const singleWordOnly = /single word/i.test(promptText);
     const startsMatch = promptText.match(/starts? with(?: the letter)? ["']?([a-z])["']?/i);
+    const endsMatch = promptText.match(/ends? with(?: the letter)? ["']?([a-z])["']?/i);
     const lenMatch = promptText.match(/\b(\d+)[\s-]letter/i);
 
     const cleaned = (promptText || "")
@@ -94,9 +127,12 @@
 
     const list = [];
     let spellingParam = "";
-    if (startsMatch || lenMatch) {
+    if (startsMatch || endsMatch || lenMatch) {
       const len = lenMatch ? parseInt(lenMatch[1], 10) : 6;
-      spellingParam = `&sp=${startsMatch ? startsMatch[1].toLowerCase() : "?"}${"?".repeat(Math.max(1, len - 1))}`;
+      const first = startsMatch ? startsMatch[1].toLowerCase() : "?";
+      const last = endsMatch ? endsMatch[1].toLowerCase() : "?";
+      const midCount = Math.max(0, len - 2);
+      spellingParam = `&sp=${len === 1 ? first : first + "?".repeat(midCount) + last}`;
     }
 
     if (cleaned || spellingParam) {
@@ -109,7 +145,7 @@
             item.word &&
             /^[a-zA-Z\s-]+$/.test(item.word) &&
             (singleWordOnly || item.word.trim().split(/\s+/).length <= 2) &&
-            getFreq(item) >= 1 &&
+            getFreq(item) >= 0.8 &&
             passesPromptRules(item.word, promptText)
         )
         .sort((a, b) => getFreq(b) - getFreq(a))
@@ -119,8 +155,11 @@
         });
     }
 
-    const backup = coreBank || (await coreBankPromise);
-    for (const word of backup) {
+    // Merge category fallback + API core bank so it never stalls even if offline/CSP-blocked
+    const combinedBackup = getCategoryFallback(promptText).concat(
+      apiCoreBank || (await coreBankPromise)
+    );
+    for (const word of combinedBackup) {
       if (passesPromptRules(word, promptText) && !list.includes(word)) {
         list.push(word);
       }
@@ -131,7 +170,7 @@
     return list;
   }
 
-  // Mount full-screen iframe so outer controller survives reloads
+  // Mount full-screen iframe
   document.body.innerHTML = "";
   document.body.style.margin = "0";
   document.body.style.overflow = "hidden";
@@ -149,7 +188,24 @@
   function bindHumanWatch(win) {
     if (win._kBound) return;
     win._kBound = true;
-    ["pointerdown", "keydown", "touchstart", "wheel"].forEach((ev) =>
+
+    // Escape toggles hard pause; any other click/key yields for 3 seconds
+    win.addEventListener(
+      "keydown",
+      (e) => {
+        if (!e.isTrusted) return;
+        if (e.key === "Escape") {
+          hardPaused = !hardPaused;
+          document.title = hardPaused ? "⏸️ Hard Paused (Esc)" : "⚡ Resumed";
+        } else {
+          pauseUntil = performance.now() + 3000;
+          document.title = "⏸️ Paused (3s)";
+        }
+      },
+      { capture: true, passive: true }
+    );
+
+    ["pointerdown", "touchstart", "wheel"].forEach((ev) =>
       win.addEventListener(
         ev,
         (e) => {
@@ -179,11 +235,11 @@
             );
           if (hasUI) {
             bindHumanWatch(w);
-            setTimeout(resolve, 200);
+            setTimeout(resolve, 150);
             return;
           }
         }
-        setTimeout(check, 30);
+        setTimeout(check, 20);
       };
       check();
     });
@@ -222,7 +278,7 @@
         /other players chose this/i.test(b.textContent)
       );
       if (btns.length >= 7) break;
-      await sleep(20);
+      await sleep(15);
     }
 
     const out = [];
@@ -339,7 +395,7 @@
         if (
           btnText.includes("…") ||
           btnText.includes("...") ||
-          (state === "SUBMITTED" && diveBtn && diveBtn.disabled && performance.now() - submittedAt < 1200)
+          (state === "SUBMITTED" && diveBtn && diveBtn.disabled && performance.now() - submittedAt < 1100)
         ) {
           return;
         }
@@ -376,14 +432,14 @@
             return;
           }
 
-          // Retry next dictionary candidate if rejected during scout
+          // Retry next candidate if rejected during scout
           const isError =
             state === "SUBMITTED" &&
             promptText === lastPrompt &&
             (bodyLower.includes("not in") ||
               bodyLower.includes("invalid") ||
               bodyLower.includes("try again") ||
-              (input.value !== "" && performance.now() - submittedAt > 1400));
+              (input.value !== "" && performance.now() - submittedAt > 1300));
 
           if (isScout && isError) {
             typeValue(input, "");
@@ -452,7 +508,6 @@
 
   if (!saved.length) return;
 
-  // Clear all other localStorage keys while keeping today's answers
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);
     if (key && key !== STORAGE_KEY) localStorage.removeItem(key);
@@ -460,7 +515,7 @@
   sessionStorage.clear();
 
   frame.src = "about:blank";
-  await sleep(100);
+  await sleep(80);
   frame.src = "https://krillion.io";
   await waitReady();
 
