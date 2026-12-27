@@ -60,20 +60,34 @@
     } catch (e) {}
   }
 
-  // Pre-Dive Tier Selection Panel
+  // Isolated Shadow DOM Rarity Picker so page styles/events never block clicks
   function askTargetTier() {
     return new Promise((resolve) => {
+      const existing = document.getElementById("krillion-tier-host");
+      if (existing) existing.remove();
+
+      const host = document.createElement("div");
+      host.id = "krillion-tier-host";
+      Object.assign(host.style, {
+        position: "fixed",
+        inset: "0",
+        zIndex: "2147483647",
+        pointerEvents: "auto"
+      });
+      document.documentElement.appendChild(host);
+
+      const shadow = host.attachShadow({ mode: "open" });
+
       const overlay = document.createElement("div");
       Object.assign(overlay.style, {
         position: "fixed",
         inset: "0",
-        zIndex: "999999",
-        background: "rgba(3, 12, 24, 0.88)",
-        backdropFilter: "blur(6px)",
+        background: "rgba(3, 12, 24, 0.92)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        fontFamily: "system-ui, -apple-system, sans-serif"
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        pointerEvents: "auto"
       });
 
       const card = document.createElement("div");
@@ -84,7 +98,7 @@
         padding: "22px 24px",
         width: "320px",
         maxWidth: "90vw",
-        boxShadow: "0 16px 40px rgba(0, 0, 0, 0.65)",
+        boxShadow: "0 16px 40px rgba(0, 0, 0, 0.8)",
         color: "#f0f9ff",
         textAlign: "center"
       });
@@ -124,6 +138,7 @@
 
       tiers.forEach((t) => {
         const btn = document.createElement("button");
+        btn.type = "button";
         Object.assign(btn.style, {
           display: "flex",
           justifyContent: "space-between",
@@ -131,7 +146,7 @@
           width: "100%",
           padding: "11px 14px",
           borderRadius: "10px",
-          border: "1px solid rgba(255,255,255,0.12)",
+          border: "1px solid rgba(255,255,255,0.16)",
           background: t.color,
           color: "#ffffff",
           fontWeight: "700",
@@ -139,10 +154,10 @@
           cursor: "pointer"
         });
 
-        btn.onmouseenter = () => (btn.style.filter = "brightness(1.12)");
+        btn.onmouseenter = () => (btn.style.filter = "brightness(1.14)");
         btn.onmouseleave = () => (btn.style.filter = "none");
         btn.onclick = () => {
-          overlay.remove();
+          host.remove();
           resolve(t);
         };
 
@@ -162,9 +177,13 @@
 
       card.append(title, sub, btnWrap);
       overlay.appendChild(card);
-      document.body.appendChild(overlay);
+      shadow.appendChild(overlay);
     });
   }
+
+  // Ask user first before modifying page or loading iframe
+  const chosenTier = await askTargetTier();
+  document.title = `${chosenTier.label} Mode`;
 
   const promptCache = new Map();
 
@@ -192,7 +211,6 @@
     return true;
   }
 
-  // Zero-latency local category lookup first + non-blocking Datamuse backup
   function getFastWords(promptText) {
     if (promptCache.has(promptText)) return promptCache.get(promptText);
 
@@ -234,7 +252,7 @@
     return list;
   }
 
-  // Mount full-screen iframe & ask user which tier to dive for
+  // Mount full-screen iframe
   document.body.innerHTML = "";
   document.body.style.margin = "0";
   document.body.style.overflow = "hidden";
@@ -248,9 +266,6 @@
     display: "block"
   });
   document.body.appendChild(frame);
-
-  const chosenTier = await askTargetTier();
-  document.title = `${chosenTier.label} Mode`;
 
   function bindHumanWatch(win) {
     if (win._kBound) return;
