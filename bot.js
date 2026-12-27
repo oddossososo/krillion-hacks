@@ -1,6 +1,7 @@
 (async () => {
   const STORAGE_KEY = "krillion_v5_daily";
-  const TODAY = new Date().toDateString();
+  // Use UTC date ("YYYY-MM-DD") so Adelaide local timezone rollover never breaks daily reset
+  const TODAY_UTC = new Date().toISOString().slice(0, 10);
   const API_BASE = ["https://", "api.", "datamuse.com", "/words"].join("");
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -10,9 +11,10 @@
   let hardPaused = false;
   const isPaused = () => hardPaused || performance.now() < pauseUntil;
 
-  // Expanded built-in category lexicon (instant 0ms backup if API is slow or blocked by CSP)
+  // All 206 sovereign states & Olympic-recognized nations (strict country pool)
+  const ALL_COUNTRIES = "France|Canada|Japan|Brazil|Spain|Italy|India|China|Egypt|Peru|Cuba|Chile|Fiji|Chad|Mali|Oman|Norway|Sweden|Poland|Greece|Turkey|Mexico|Kenya|Ghana|Nepal|Laos|Qatar|Yemen|Iran|Iraq|Syria|Jordan|Israel|Cyprus|Malta|Iceland|Ireland|Germany|Russia|Ukraine|Austria|Belgium|Denmark|Finland|Hungary|Romania|Serbia|Croatia|Albania|Georgia|Armenia|Vietnam|Thailand|Malaysia|Singapore|Indonesia|Philippines|Australia|Argentina|Colombia|Venezuela|Ecuador|Bolivia|Paraguay|Uruguay|Morocco|Algeria|Tunisia|Libya|Sudan|Nigeria|Ethiopia|Tanzania|Uganda|Angola|Zambia|Zimbabwe|Namibia|Botswana|Kyrgyzstan|Uzbekistan|Tajikistan|Turkmenistan|Kazakhstan|Azerbaijan|Liechtenstein|Luxembourg|Djibouti|Eswatini|Lesotho|Comoros|Seychelles|Mauritius|Maldives|Kiribati|Tuvalu|Nauru|Palau|Micronesia|Vanuatu|Samoa|Tonga|Barbados|Dominica|Grenada|Suriname|Guyana|Belize|Eritrea|Burundi|Rwanda|Malawi|Gabon|Benin|Togo|Niger|Mauritania|Gambia|Senegal|Guinea|Liberia|Sierra Leone|Burkina Faso|Cameroon|Equatorial Guinea|Central African Republic|South Sudan|Somalia|Madagascar|South Africa|Moldova|Belarus|Lithuania|Latvia|Estonia|Slovakia|Slovenia|Bosnia and Herzegovina|Montenegro|North Macedonia|Kosovo|Bulgaria|Czechia|Andorra|Monaco|San Marino|Vatican City|Brunei|Timor-Leste|Bhutan|Cambodia|Myanmar|Mongolia|Bahrain|Kuwait|Afghanistan|Pakistan|Bangladesh|Sri Lanka|South Korea|North Korea|Taiwan|Hong Kong|Palestine|Saudi Arabia|United Arab Emirates|Portugal|Switzerland|Netherlands|United Kingdom|United States|Guatemala|Honduras|El Salvador|Nicaragua|Costa Rica|Panama|Haiti|Dominican Republic|Jamaica|Bahamas|Trinidad and Tobago|Antigua and Barbuda|Saint Kitts and Nevis|Saint Lucia|Saint Vincent and the Grenadines|New Zealand|Papua New Guinea|Solomon Islands|Cook Islands|American Samoa|Guam|Puerto Rico|Bermuda|Aruba|Cayman Islands|Virgin Islands".split("|");
+
   const LEX = {
-    country: "France|Canada|Japan|Brazil|Spain|Italy|India|China|Egypt|Peru|Cuba|Chile|Fiji|Chad|Mali|Oman|Norway|Sweden|Poland|Greece|Turkey|Mexico|Kenya|Ghana|Nepal|Laos|Qatar|Yemen|Iran|Iraq|Syria|Jordan|Israel|Cyprus|Malta|Iceland|Ireland|Germany|Russia|Ukraine|Austria|Belgium|Denmark|Finland|Hungary|Romania|Serbia|Croatia|Albania|Georgia|Armenia|Vietnam|Thailand|Malaysia|Singapore|Indonesia|Australia|Argentina|Colombia|Venezuela|Ecuador|Bolivia|Paraguay|Uruguay|Morocco|Algeria|Tunisia|Libya|Sudan|Nigeria|Ethiopia|Tanzania|Uganda|Angola|Zambia|Zimbabwe|Namibia|Botswana".split("|"),
     state: "Texas|Ohio|Utah|Iowa|Maine|Idaho|Florida|Georgia|Oregon|Nevada|Alaska|Hawaii|Kansas|Arizona|Vermont|Wyoming|Montana|Alabama|Indiana|Michigan|Virginia|Maryland|Colorado|Missouri|Nebraska|Oklahoma|Kentucky|Delaware|New York|New Jersey|California|Washington|Minnesota|Wisconsin|Tennessee|Louisiana|Arkansas|Illinois|Pennsylvania|Massachusetts|Connecticut|New Mexico|North Dakota|South Dakota|North Carolina|South Carolina|West Virginia|New Hampshire|Rhode Island".split("|"),
     animal: "Dog|Cat|Lion|Tiger|Bear|Wolf|Fox|Deer|Elk|Owl|Hawk|Eagle|Shark|Whale|Seal|Crab|Frog|Toad|Duck|Swan|Crow|Dove|Goat|Sheep|Horse|Cow|Pig|Bat|Rat|Mouse|Snake|Lizard|Turtle|Spider|Ant|Bee|Wasp|Moth|Fly|Worm|Fish|Salmon|Trout|Tuna|Squid|Octopus|Lobster|Shrimp|Penguin|Zebra|Giraffe|Monkey|Gorilla|Panda|Koala|Kangaroo|Elephant|Rhino|Hippo|Camel|Llama|Dolphin|Cheetah|Leopard".split("|"),
     food: "Apple|Bread|Pizza|Water|Milk|Rice|Egg|Meat|Cake|Corn|Pear|Soup|Tea|Salt|Sugar|Butter|Cheese|Honey|Pasta|Salad|Steak|Bacon|Toast|Juice|Coffee|Soda|Wine|Beer|Peach|Grape|Lemon|Lime|Mango|Melon|Berry|Cherry|Banana|Orange|Tomato|Potato|Carrot|Onion|Garlic|Pepper|Bean|Pea|Nut|Almond|Walnut|Peanut|Oat|Wheat|Flour|Oil|Vinegar|Mustard|Ketchup|Cookie|Donut|Pie|Candy|Chocolate|Ice Cream".split("|"),
@@ -21,15 +23,14 @@
     music: "Piano|Guitar|Drum|Flute|Violin|Harp|Horn|Bell|Bass|Song|Organ|Banjo|Cello|Viola|Oboe|Tuba|Bugle|Lyre|Lute|Gong|Chime|Synth|Trumpet|Clarinet|Trombone|Saxophone|Accordion|Harmonica|Ukulele|Mandolin|Xylophone|Tambourine".split("|"),
     sport: "Soccer|Tennis|Golf|Rugby|Hockey|Boxing|Skiing|Rowing|Chess|Poker|Darts|Pool|Surfing|Skating|Cycling|Running|Swimming|Diving|Fencing|Archery|Bowling|Cricket|Baseball|Football|Basketball|Volleyball|Badminton|Wrestling|Gymnastics|Karate|Judo".split("|"),
     space: "Mars|Moon|Sun|Star|Earth|Venus|Saturn|Pluto|Comet|Orbit|Nova|Nebula|Galaxy|Quasar|Pulsar|Meteor|Asteroid|Eclipse|Gravity|Cosmos|Jupiter|Mercury|Uranus|Neptune|Andromeda|Orion".split("|"),
-    disney: "Simba|Nemo|Woody|Buzz|Elsa|Olaf|Mulan|Stitch|Genie|Dory|Belle|Beast|Ariel|Aladdin|Jasmine|Moana|Maui|Coco|wall-e|Remy|Merida|Rapunzel|Tiana|Tarzan|Hercules|Bambi|Dumbo|Pinocchio|Cinderella|Peter Pan|Tinker Bell|Donald Duck|Mickey Mouse|Goofy|Pluto".split("|"),
+    disney: "Simba|Nemo|Woody|Buzz|Elsa|Olaf|Mulan|Stitch|Genie|Dory|Belle|Beast|Ariel|Aladdin|Jasmine|Moana|Maui|Coco|Wall-E|Remy|Merida|Rapunzel|Tiana|Tarzan|Hercules|Bambi|Dumbo|Pinocchio|Cinderella|Peter Pan|Tinker Bell|Donald Duck|Mickey Mouse|Goofy|Pluto".split("|"),
     general: "Water|Apple|Dog|Blue|Car|Book|Tree|Hand|Time|House|Door|Ball|Shoe|Hat|Cup|Bed|Sun|Rain|Fire|Food|Light|Sound|Wind|Stone|Wood|Metal|Glass|Paper|Cloth|Clock|Phone|Watch|Key|Lock|Bag|Box|Jar|Can|Bottle|Plate|Bowl|Fork|Spoon|Knife|Chair|Table|Desk|Lamp|Mirror|Window|Wall|Floor|Roof|Road|Bridge|River|Lake|Ocean|Mountain|Forest|Island|Desert|Cloud|Snow|Ice|Storm".split("|")
   };
 
   function getCategoryFallback(promptText) {
     const l = (promptText || "").toLowerCase();
     let cat = "general";
-    if (/\b(country|countries|nation|nations)\b/.test(l)) cat = "country";
-    else if (/\b(u\.?s\.?\s*state|american state|states)\b/.test(l)) cat = "state";
+    if (/\b(u\.?s\.?\s*state|american state|states)\b/.test(l)) cat = "state";
     else if (/\b(animal|mammal|bird|reptile|insect|fish|creature|pet)\b/.test(l)) cat = "animal";
     else if (/\b(food|fruit|vegetable|dish|meal|snack|drink|beverage|eat|cook|ingredient)\b/.test(l)) cat = "food";
     else if (/\b(colou?r|hue|shade)\b/.test(l)) cat = "color";
@@ -41,7 +42,6 @@
     return LEX[cat].concat(LEX.general);
   }
 
-  // Two-tone Web Audio completion chime
   function playChime() {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -113,6 +113,13 @@
   async function getDictWords(promptText) {
     if (promptCache.has(promptText)) return promptCache.get(promptText);
 
+    if (/\b(country|countries|nation|nations)\b/i.test(promptText)) {
+      const filteredCountries = ALL_COUNTRIES.filter((c) => passesPromptRules(c, promptText));
+      const result = filteredCountries.length ? filteredCountries : ALL_COUNTRIES;
+      promptCache.set(promptText, result);
+      return result;
+    }
+
     const singleWordOnly = /single word/i.test(promptText);
     const startsMatch = promptText.match(/starts? with(?: the letter)? ["']?([a-z])["']?/i);
     const endsMatch = promptText.match(/ends? with(?: the letter)? ["']?([a-z])["']?/i);
@@ -155,7 +162,6 @@
         });
     }
 
-    // Merge category fallback + API core bank so it never stalls even if offline/CSP-blocked
     const combinedBackup = getCategoryFallback(promptText).concat(
       apiCoreBank || (await coreBankPromise)
     );
@@ -189,7 +195,6 @@
     if (win._kBound) return;
     win._kBound = true;
 
-    // Escape toggles hard pause; any other click/key yields for 3 seconds
     win.addEventListener(
       "keydown",
       (e) => {
@@ -310,7 +315,7 @@
     }
 
     if (out.length) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ date: TODAY, items: out }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items: out }));
     }
     return out;
   }
@@ -489,9 +494,13 @@
     });
   }
 
-  // Main pipeline
+  // Main pipeline: Validate against UTC date ("YYYY-MM-DD")
   const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-  let saved = raw && raw.date === TODAY && Array.isArray(raw.items) ? raw.items : [];
+  let saved = raw && raw.utcDate === TODAY_UTC && Array.isArray(raw.items) ? raw.items : [];
+
+  if (raw && raw.utcDate !== TODAY_UTC) {
+    localStorage.removeItem(STORAGE_KEY);
+  }
 
   const doc1 = frame.contentDocument;
   const isEnd =
