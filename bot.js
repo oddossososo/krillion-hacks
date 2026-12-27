@@ -8,7 +8,20 @@
 
   let pauseUntil = 0;
   let hardPaused = false;
+  let botActing = false;
   const isPaused = () => hardPaused || performance.now() < pauseUntil;
+
+  // Helper so bot clicks/typing never trigger the human pause listener
+  const botDo = (fn) => {
+    botActing = true;
+    try {
+      return fn();
+    } finally {
+      setTimeout(() => {
+        botActing = false;
+      }, 30);
+    }
+  };
 
   // All 206 sovereign states & Olympic-recognized nations (strict country pool)
   const ALL_COUNTRIES = "Kyrgyzstan|Uzbekistan|Tajikistan|Turkmenistan|Kazakhstan|Azerbaijan|Liechtenstein|Luxembourg|Djibouti|Eswatini|Lesotho|Comoros|Seychelles|Mauritius|Maldives|Kiribati|Tuvalu|Nauru|Palau|Micronesia|Vanuatu|Samoa|Tonga|Barbados|Dominica|Grenada|Suriname|Guyana|Belize|Eritrea|Burundi|Rwanda|Malawi|Gabon|Benin|Togo|Niger|Mauritania|Gambia|Senegal|Guinea|Liberia|Sierra Leone|Burkina Faso|Cameroon|Equatorial Guinea|Central African Republic|South Sudan|Somalia|Madagascar|Moldova|Belarus|Lithuania|Latvia|Estonia|Slovakia|Slovenia|Bosnia and Herzegovina|Montenegro|North Macedonia|Kosovo|Bulgaria|Czechia|Andorra|Monaco|San Marino|Vatican City|Brunei|Timor-Leste|Bhutan|Cambodia|Myanmar|Mongolia|Bahrain|Kuwait|Afghanistan|Pakistan|Bangladesh|Sri Lanka|South Korea|North Korea|Taiwan|Hong Kong|Palestine|Saudi Arabia|United Arab Emirates|Portugal|Switzerland|Netherlands|United Kingdom|United States|Guatemala|Honduras|El Salvador|Nicaragua|Costa Rica|Panama|Haiti|Dominican Republic|Jamaica|Bahamas|Trinidad and Tobago|Antigua and Barbuda|Saint Kitts and Nevis|Saint Lucia|Saint Vincent and the Grenadines|New Zealand|Papua New Guinea|Solomon Islands|Cook Islands|American Samoa|Guam|Puerto Rico|Bermuda|Aruba|Cayman Islands|Virgin Islands|France|Canada|Japan|Brazil|Spain|Italy|India|China|Egypt|Peru|Cuba|Chile|Fiji|Chad|Mali|Oman|Norway|Sweden|Poland|Greece|Turkey|Mexico|Kenya|Ghana|Nepal|Laos|Qatar|Yemen|Iran|Iraq|Syria|Jordan|Israel|Cyprus|Malta|Iceland|Ireland|Germany|Russia|Ukraine|Austria|Belgium|Denmark|Finland|Hungary|Romania|Serbia|Croatia|Albania|Georgia|Armenia|Vietnam|Thailand|Malaysia|Singapore|Indonesia|Philippines|Australia|Argentina|Colombia|Venezuela|Ecuador|Bolivia|Paraguay|Uruguay|Morocco|Algeria|Tunisia|Libya|Sudan|Nigeria|Ethiopia|Tanzania|Uganda|Angola|Zambia|Zimbabwe|Namibia|Botswana|South Africa".split("|");
@@ -215,6 +228,7 @@
     return true;
   }
 
+  // Smart Scout Dictionary Engine
   async function getSmartScoutWords(promptText, targetTierId) {
     const cacheKey = `${targetTierId}:${promptText}`;
     if (promptCache.has(cacheKey)) return promptCache.get(cacheKey);
@@ -312,6 +326,7 @@
   });
   document.body.appendChild(frame);
 
+  // Only pause on genuine human actions when the bot isn't actively typing/clicking
   function bindHumanWatch(win) {
     if (win._kBound) return;
     win._kBound = true;
@@ -319,50 +334,51 @@
     win.addEventListener(
       "keydown",
       (e) => {
-        if (!e.isTrusted) return;
+        if (!e.isTrusted || botActing) return;
         if (e.key === "Escape") {
           hardPaused = !hardPaused;
           document.title = hardPaused ? "⏸️ Hard Paused (Esc)" : "⚡ Resumed";
         } else {
-          pauseUntil = performance.now() + 3000;
-          document.title = "⏸️ Paused (3s)";
+          pauseUntil = performance.now() + 2500;
+          document.title = "⏸️ Paused (2.5s)";
         }
       },
       { capture: true, passive: true }
     );
 
-    ["pointerdown", "touchstart", "wheel"].forEach((ev) =>
+    ["pointerdown", "touchstart"].forEach((ev) =>
       win.addEventListener(
         ev,
         (e) => {
-          if (e.isTrusted) {
-            pauseUntil = performance.now() + 3000;
-            document.title = "⏸️ Paused (3s)";
-          }
+          if (!e.isTrusted || botActing) return;
+          pauseUntil = performance.now() + 2500;
+          document.title = "⏸️ Paused (2.5s)";
         },
         { capture: true, passive: true }
       )
     );
   }
 
-  // Detect "The Catch" / results buttons using multiple signals (not just "other players chose this")
+  // Strict "The Catch" detector: requires all 7 round accordions to be mounted on screen
   function getCatchRoundButtons(d) {
     if (!d) return [];
-    const expandable = Array.from(d.querySelectorAll("li > button[aria-expanded], [role='listitem'] > button[aria-expanded]"));
+    const expandable = Array.from(
+      d.querySelectorAll("li > button[aria-expanded], [role='listitem'] > button[aria-expanded]")
+    );
     if (expandable.length >= 7) return expandable;
 
-    const scoredButtons = Array.from(d.querySelectorAll("li button, [data-round] button")).filter((b) => {
+    const scoredButtons = Array.from(d.querySelectorAll("li button")).filter((b) => {
       const txt = b.textContent || "";
-      return /\+\d+|\b(krillion|deep cut|rare|schooler|plankton|players chose|other players)\b/i.test(txt);
+      return (
+        /\+\d+/.test(txt) &&
+        /\b(krillion|deep cut|rare|schooler|plankton|players chose|other players)\b/i.test(txt)
+      );
     });
-    return scoredButtons.length >= 7 ? scoredButtons : expandable;
+    return scoredButtons.length >= 7 ? scoredButtons : [];
   }
 
   function isCatchScreen(d) {
-    if (!d || !d.body) return false;
-    if (getCatchRoundButtons(d).length >= 7) return true;
-    const text = d.body.innerText || "";
-    return /\b(the catch|dive complete|share your dive)\b/i.test(text) && /\+\d+/.test(text);
+    return getCatchRoundButtons(d).length >= 7;
   }
 
   const waitReady = () =>
@@ -391,7 +407,6 @@
 
   await waitReady();
 
-  // Map rarity labels & score badges from "The Catch" accordion into all 5 tiers
   function readAllTiersFromAccordion(li, promptText, myAnswer, myScore, myRarityLabel) {
     const entries = [];
     const seen = new Set();
@@ -480,7 +495,6 @@
     };
   }
 
-  // Parallel "The Catch" Harvester
   async function harvestAllTiers(d) {
     document.title = "🔍 Checking The Catch...";
     let btns = [];
@@ -490,11 +504,13 @@
       await sleep(15);
     }
 
-    for (const btn of btns) {
-      if (btn.getAttribute("aria-expanded") !== "true") {
-        btn.click();
+    botDo(() => {
+      for (const btn of btns) {
+        if (btn.getAttribute("aria-expanded") !== "true") {
+          btn.click();
+        }
       }
-    }
+    });
 
     const results = new Array(btns.length).fill(null);
     for (let f = 0; f < 300; f++) {
@@ -524,7 +540,7 @@
           (el) => el.children.length === 0 && /^\+\d+$/.test(el.textContent.trim())
         );
 
-        if (hasDropdownScore || btn.getAttribute("aria-expanded") === "true" && f > 60) {
+        if (hasDropdownScore || (btn.getAttribute("aria-expanded") === "true" && f > 60)) {
           const tierMap = readAllTiersFromAccordion(
             li,
             promptText,
@@ -566,40 +582,38 @@
     return out;
   }
 
-  // Reset via Settings UI instead of blind reload/retry
   async function resetViaSettings(d) {
     document.title = "⚙️ Opening Settings to Reset...";
-    const findSettingsBtn = () =>
-      Array.from(d.querySelectorAll("button, a")).find((el) => {
-        if (!isVisible(el)) return false;
-        const label = `${el.textContent || ""} ${el.getAttribute("aria-label") || ""} ${el.title || ""}`;
-        return /\bsettings\b/i.test(label);
-      });
+    const settingsBtn = Array.from(d.querySelectorAll("button, a")).find((el) => {
+      if (!isVisible(el)) return false;
+      const label = `${el.textContent || ""} ${el.getAttribute("aria-label") || ""} ${el.title || ""}`;
+      return /\bsettings\b/i.test(label);
+    });
 
-    const settingsBtn = findSettingsBtn();
     if (settingsBtn) {
-      settingsBtn.click();
+      botDo(() => settingsBtn.click());
       await sleep(250);
 
-      // Look for reset / clear progress button inside Settings modal/page
       for (let i = 0; i < 40; i++) {
         const resetBtn = Array.from(d.querySelectorAll("button")).find((b) => {
           if (!isVisible(b)) return false;
           const txt = b.textContent || "";
-          return /\b(reset|clear)\b/i.test(txt) && /\b(data|progress|dive|game|save|all|history)\b/i.test(txt);
+          return (
+            /\b(reset|clear)\b/i.test(txt) &&
+            /\b(data|progress|dive|game|save|all|history)\b/i.test(txt)
+          );
         });
         if (resetBtn) {
-          resetBtn.click();
+          botDo(() => resetBtn.click());
           await sleep(200);
 
-          // Click confirmation button if a confirmation dialog pops up
           const confirmBtn = Array.from(d.querySelectorAll("button")).find((b) => {
             if (!isVisible(b) || b === resetBtn) return false;
             const txt = (b.textContent || "").trim();
             return /^(confirm|yes|reset|clear|delete)$/i.test(txt);
           });
           if (confirmBtn) {
-            confirmBtn.click();
+            botDo(() => confirmBtn.click());
             await sleep(200);
           }
           break;
@@ -608,7 +622,6 @@
       }
     }
 
-    // Ensure non-script localStorage keys are clean and reload cleanly
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
       if (key && key !== STORAGE_KEY) localStorage.removeItem(key);
@@ -626,9 +639,11 @@
       const setVal = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
 
       const typeValue = (input, val) => {
-        setVal.call(input, val);
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new Event("change", { bubbles: true }));
+        botDo(() => {
+          setVal.call(input, val);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        });
       };
 
       let idx = 0;
@@ -655,7 +670,7 @@
         if (isVisible(beginBtn)) {
           if (state !== "BEGIN") {
             state = "BEGIN";
-            beginBtn.click();
+            botDo(() => beginBtn.click());
           }
           return;
         }
@@ -666,7 +681,7 @@
             state = "NEXT";
             attemptOffset = 0;
             autocorrectDone = false;
-            nextBtn.click();
+            botDo(() => nextBtn.click());
           }
           return;
         }
@@ -691,7 +706,7 @@
           );
           if (playBtn && state !== "DAILY_LINK") {
             state = "DAILY_LINK";
-            playBtn.click();
+            botDo(() => playBtn.click());
           }
           return;
         }
@@ -730,8 +745,10 @@
                 !b.className.includes("ds-") &&
                 b.closest("form, main, [class*='dive']")
             );
-            if (acBtn) acBtn.click();
-            if (!diveBtn.disabled) diveBtn.click();
+            botDo(() => {
+              if (acBtn) acBtn.click();
+              if (!diveBtn.disabled) diveBtn.click();
+            });
             return;
           }
 
@@ -780,7 +797,7 @@
           } else if (state === "TYPED" && !diveBtn.disabled) {
             state = "SUBMITTED";
             submittedAt = performance.now();
-            diveBtn.click();
+            botDo(() => diveBtn.click());
           }
         }
       }
