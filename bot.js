@@ -611,11 +611,12 @@ Last: ${stats.lastAction}`;
 
   // The Catch: harvest every answer exposed by each rarity filter.
   const CATCH_TIERS = [
-    { id: "krillion", label: "One in a krillion", score: 100 },
-    { id: "deepcut", label: "Deep Cut", score: 85 },
-    { id: "rare", label: "Rare", score: 60 },
-    { id: "schooler", label: "Schooler", score: 30 },
-    { id: "plankton", label: "Plankton", score: 10 }
+    { id: "all", label: "All", aliases: [], score: null },
+    { id: "krillion", label: "Krillion", aliases: ["One in a krillion"], score: 100 },
+    { id: "deepcut", label: "Deep Cut", aliases: [], score: 85 },
+    { id: "rare", label: "Rare", aliases: [], score: 60 },
+    { id: "schooler", label: "Schooler", aliases: [], score: 30 },
+    { id: "plankton", label: "Plankton", aliases: [], score: 10 }
   ];
 
   const catchAnswerKey = (answer) => (answer || "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -628,7 +629,7 @@ Last: ${stats.lastAction}`;
         .join(" ")
         .trim();
       const label = directText || button.textContent.trim();
-      return label.toLowerCase() === tier.label.toLowerCase();
+      return [tier.label, ...(tier.aliases || [])].some((name) => label.toLowerCase() === name.toLowerCase());
     });
   }
 
@@ -674,7 +675,8 @@ Last: ${stats.lastAction}`;
       const key = catchAnswerKey(answer);
       if (seen.has(key)) continue;
       seen.add(key);
-      found.push({ answer, score, tier: tier.id });
+      const scoreTier = ({ 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" })[score] || tier.id;
+      found.push({ answer, score, tier: scoreTier });
     }
 
     return found;
