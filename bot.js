@@ -330,7 +330,7 @@
       localStorage.setItem(V10_STATS_KEY, JSON.stringify(stats));
     } catch { stats.lastAction = "Storage unavailable"; }
   };
-  const promptKey = (s) => (s || "").toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\\s+/g, " ").trim();
+  const promptKey = (s) => (s || "").toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
   const recordFeedback = (kind, prompt, answer) => {
     const p = promptKey(prompt), a = (answer || "").toLowerCase().trim();
     if (!p || !a) return;
