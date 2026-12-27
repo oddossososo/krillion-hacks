@@ -1,5 +1,5 @@
 (async () => {
-  const STORAGE_KEY = "krillion_v8_smart";
+  const STORAGE_KEY = "krillion_v9_smart";
   const TODAY_UTC = new Date().toISOString().slice(0, 10);
   const API_BASE = ["https://", "api.", "datamuse.com", "/words"].join("");
 
@@ -11,7 +11,7 @@
   let botActing = false;
   const isPaused = () => hardPaused || performance.now() < pauseUntil;
 
-  // Helper so bot clicks/typing never trigger the human pause listener
+  // Prevents bot-generated clicks/typing from triggering the human-pause listener
   const botDo = (fn) => {
     botActing = true;
     try {
@@ -326,7 +326,6 @@
   });
   document.body.appendChild(frame);
 
-  // Only pause on genuine human actions when the bot isn't actively typing/clicking
   function bindHumanWatch(win) {
     if (win._kBound) return;
     win._kBound = true;
@@ -359,7 +358,6 @@
     );
   }
 
-  // Strict "The Catch" detector: requires all 7 round accordions to be mounted on screen
   function getCatchRoundButtons(d) {
     if (!d) return [];
     const expandable = Array.from(
@@ -495,6 +493,7 @@
     };
   }
 
+  // Parallel "The Catch" Harvester
   async function harvestAllTiers(d) {
     document.title = "🔍 Checking The Catch...";
     let btns = [];
@@ -580,56 +579,6 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items: out }));
     }
     return out;
-  }
-
-  async function resetViaSettings(d) {
-    document.title = "⚙️ Opening Settings to Reset...";
-    const settingsBtn = Array.from(d.querySelectorAll("button, a")).find((el) => {
-      if (!isVisible(el)) return false;
-      const label = `${el.textContent || ""} ${el.getAttribute("aria-label") || ""} ${el.title || ""}`;
-      return /\bsettings\b/i.test(label);
-    });
-
-    if (settingsBtn) {
-      botDo(() => settingsBtn.click());
-      await sleep(250);
-
-      for (let i = 0; i < 40; i++) {
-        const resetBtn = Array.from(d.querySelectorAll("button")).find((b) => {
-          if (!isVisible(b)) return false;
-          const txt = b.textContent || "";
-          return (
-            /\b(reset|clear)\b/i.test(txt) &&
-            /\b(data|progress|dive|game|save|all|history)\b/i.test(txt)
-          );
-        });
-        if (resetBtn) {
-          botDo(() => resetBtn.click());
-          await sleep(200);
-
-          const confirmBtn = Array.from(d.querySelectorAll("button")).find((b) => {
-            if (!isVisible(b) || b === resetBtn) return false;
-            const txt = (b.textContent || "").trim();
-            return /^(confirm|yes|reset|clear|delete)$/i.test(txt);
-          });
-          if (confirmBtn) {
-            botDo(() => confirmBtn.click());
-            await sleep(200);
-          }
-          break;
-        }
-        await sleep(25);
-      }
-    }
-
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key && key !== STORAGE_KEY) localStorage.removeItem(key);
-    }
-    sessionStorage.clear();
-
-    frame.src = "https://krillion.io";
-    await waitReady();
   }
 
   function runGame(isScout, savedItems, tierId) {
@@ -809,7 +758,8 @@
     });
   }
 
-  // Main pipeline
+  // Main pipeline:
+  // 1. Run 1 (Smart Scout) -> 2. Parallel Harvest -> 3. Wipe localStorage & Reload Iframe -> 4. Run 2 (Real Dive)
   const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
   let saved = raw && raw.utcDate === TODAY_UTC && Array.isArray(raw.items) ? raw.items : [];
 
@@ -820,7 +770,7 @@
   const doc1 = frame.contentDocument;
   if (saved.length < 7) {
     if (!isCatchScreen(doc1)) {
-      document.title = "🧠 Smart Scouting...";
+      document.title = "🧠 Smart Scouting (Run 1)...";
       await runGame(true, [], chosenTier.id);
     }
     saved = await harvestAllTiers(frame.contentDocument);
@@ -828,8 +778,18 @@
 
   if (!saved.length) return;
 
-  await resetViaSettings(frame.contentDocument);
+  // Wipe scout dive state from localStorage & reload the iframe for the real run
+  document.title = "🔄 Resetting Iframe for Real Run...";
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (key && key !== STORAGE_KEY) localStorage.removeItem(key);
+  }
+  sessionStorage.clear();
 
+  frame.src = "https://krillion.io";
+  await waitReady();
+
+  // Run 2: The real dive using your selected rarity tier
   await runGame(false, saved, chosenTier.id);
   playChime();
   document.title = `✅ ${chosenTier.label} Done!`;
