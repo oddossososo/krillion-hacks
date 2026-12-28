@@ -92,6 +92,15 @@
     } catch (e) {}
   }
 
+  const CATCH_TIERS = [
+    { id: "all", label: "All", aliases: [], score: null },
+    { id: "krillion", label: "Krillion", aliases: ["One in a krillion"], score: 100 },
+    { id: "deepcut", label: "Deep Cut", aliases: [], score: 85 },
+    { id: "rare", label: "Rare", aliases: [], score: 60 },
+    { id: "schooler", label: "Schooler", aliases: [], score: 30 },
+    { id: "plankton", label: "Plankton", aliases: [], score: 10 }
+  ];
+
   // Per-question rarity picker.
   function askQuestionTiers() {
     return new Promise((resolve) => {
@@ -597,15 +606,6 @@ Last: ${stats.lastAction}`;
   }
 
   // The Catch: harvest every answer exposed by each rarity filter.
-  const CATCH_TIERS = [
-    { id: "all", label: "All", aliases: [], score: null },
-    { id: "krillion", label: "Krillion", aliases: ["One in a krillion"], score: 100 },
-    { id: "deepcut", label: "Deep Cut", aliases: [], score: 85 },
-    { id: "rare", label: "Rare", aliases: [], score: 60 },
-    { id: "schooler", label: "Schooler", aliases: [], score: 30 },
-    { id: "plankton", label: "Plankton", aliases: [], score: 10 }
-  ];
-
   const catchAnswerKey = (answer) => (answer || "").toLowerCase().replace(/\s+/g, " ").trim();
 
   function findCatchPanel(roundButton) {
