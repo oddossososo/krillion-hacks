@@ -754,18 +754,20 @@ Last: ${stats.lastAction}`;
     const seen = new Set();
     const scoreToTier = { 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" };
 
-    // Match the exact row structure from the captured page:
-    // <li> <span tier icon> <span><span class="text-foam">answer</span></span> <span>+score</span> </li>
+    // Accept small markup variations: the answer and score may be nested
+    // differently between daily question layouts.
     for (const row of Array.from(list.children)) {
-      if (!row.matches("li.flex.items-start")) continue;
-
-      const contentColumn = row.children[1];
-      const answerEl = contentColumn?.querySelector("span.text-foam");
+      if (row.tagName !== "LI") continue;
+      const answerEl = row.querySelector("span.text-foam") ||
+        Array.from(row.querySelectorAll("span")).find((el) => {
+          const value = (el.textContent || "").replace(/\s+/g, " ").trim();
+          return value && !/^\+?(?:100|85|60|30|10)$/.test(value) && value.length <= 180;
+        });
       const answer = (answerEl?.textContent || "").replace(/\s+/g, " ").trim();
-      const scoreEl = Array.from(row.children).find((el) =>
-        el.tagName === "SPAN" && /^\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
+      const scoreEl = Array.from(row.querySelectorAll("span")).find((el) =>
+        /^\+\s*(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
       );
-      const score = scoreEl ? Number(scoreEl.textContent.trim().slice(1)) : null;
+      const score = scoreEl ? Number(scoreEl.textContent.replace(/[^0-9]/g, "")) : null;
 
       if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
       if (![100, 85, 60, 30, 10].includes(score)) continue;
@@ -836,8 +838,8 @@ Last: ${stats.lastAction}`;
     return firstMatch ? [firstMatch] : [];
   }
 
-  async function harvestAllTiers(d) {
-    document.title = "🔍 Harvesting all Catch rarity tiers...";
+  async function harvestAllTiers(d, targetTier) {
+    document.title = "🔍 Harvesting selected Catch rarity...";
     let btns = [];
     for (let i = 0; i < 300; i++) {
       btns = getCatchRoundButtons(d);
@@ -881,41 +883,28 @@ Last: ${stats.lastAction}`;
 
       const answers = [];
       if (i === 6) {
-        // Q7 can appear with or without rarity filters depending on the daily
-        // question. Detect the controls at runtime instead of assuming either.
+        // Q7 may have rarity controls on some daily layouts and none on others.
         const q7FilterPanel = findCatchPanel(openedBtn);
-        const q7HasAllFilters = CATCH_TIERS
-          .filter((tier) => tier.score !== null)
-          .every((tier) => !!catchFilterButton(q7FilterPanel, tier));
-
-        if (q7HasAllFilters) {
-          for (const tier of CATCH_TIERS.filter((item) => item.score !== null)) {
-            const batch = await harvestTierAnswers(i, promptText, tier);
-            answers.push(...batch);
-            stats.lastAction = "Q7 " + tier.label + ": " + batch.length + " answers";
-            renderv11Dashboard();
-          }
-        } else {
-          // No complete rarity-filter set: read the first visible answer for
-          // each score from Q7's own expanded Answers list.
-          const q7Panel = findCatchAnswerPanel(openedBtn);
-          const q7Rows = extractCatchRows(q7Panel, promptText, { id: "q7" });
-          for (const score of [100, 85, 60, 30, 10]) {
-            const firstAtScore = q7Rows.find((item) => item.score === score);
-            if (firstAtScore) answers.push(firstAtScore);
-          }
-          stats.lastAction = q7Rows.length
-            ? "Q7: read available answers directly (no rarity filters)"
-            : "Q7: answer list not found or rows could not be parsed";
-          renderv11Dashboard();
-        }
-      } else {
-        for (const tier of CATCH_TIERS.filter((item) => item.score !== null)) {
-          const batch = await harvestTierAnswers(i, promptText, tier);
+        const q7Filter = catchFilterButton(q7FilterPanel, targetTier);
+        if (q7Filter) {
+          const batch = await harvestTierAnswers(i, promptText, targetTier);
           answers.push(...batch);
-          stats.lastAction = "Q" + (i + 1) + " " + tier.label + ": " + batch.length + " answers";
-          renderv11Dashboard();
+          stats.lastAction = "Q7 " + targetTier.label + ": " + batch.length + " answer";
+        } else {
+          const q7Panel = findCatchAnswerPanel(openedBtn);
+          const q7Rows = extractCatchRows(q7Panel, promptText, targetTier);
+          const match = q7Rows.find((item) => item.score === targetTier.score);
+          if (match) answers.push(match);
+          stats.lastAction = match
+            ? "Q7: selected rarity found in unfiltered answer list"
+            : "Q7: selected rarity +" + targetTier.score + " not found in answer list";
         }
+        renderv11Dashboard();
+      } else {
+        const batch = await harvestTierAnswers(i, promptText, targetTier);
+        answers.push(...batch);
+        stats.lastAction = "Q" + (i + 1) + " " + targetTier.label + ": " + batch.length + " answer";
+        renderv11Dashboard();
       }
 
       const unique = [...new Map(
@@ -1158,15 +1147,10 @@ Last: ${stats.lastAction}`;
   // A cache is valid only when all seven questions contain actual harvested
   // answer rows for every rarity score. A question count alone is not enough.
   const REQUIRED_SCORES = [100, 85, 60, 30, 10];
-  const isCompleteCatchCache = (items) =>
-    Array.isArray(items) && items.length === 7 && items.every((item, index) => {
-      const scores = new Set((item.answers || []).map((answer) => Number(answer.score)));
-      // Q1-Q6 have five rarity filters. Q7 has no filters, so require at least
-      // one real answer row there and accept only scores actually present.
-      return index === 6
-        ? (item.answers || []).length > 0
-        : REQUIRED_SCORES.every((score) => scores.has(score));
-    });
+  const isCompleteCatchCache = (items, targetScore) =>
+    Array.isArray(items) && items.length === 7 && items.every((item) =>
+      (item.answers || []).some((answer) => Number(answer.score) === targetScore)
+    );
 
   // Scout -> verify every tier -> store the answer sheet in sessionStorage -> clear localStorage -> refresh.
   let raw = null;
@@ -1177,7 +1161,7 @@ Last: ${stats.lastAction}`;
     if (legacy?.gameDay === GAME_DAY && Array.isArray(legacy.items)) raw = legacy;
   }
   let saved = raw && raw.gameDay === GAME_DAY && Array.isArray(raw.items) ? raw.items : [];
-  const cacheComplete = isCompleteCatchCache(saved);
+  const cacheComplete = isCompleteCatchCache(saved, chosenTier.score);
   if (cacheComplete) {
     stats.cacheHits++;
     stats.lastAction = "Verified complete answer cache; skipping Scout scan";
@@ -1194,15 +1178,14 @@ Last: ${stats.lastAction}`;
       document.title = "🧠 Smart Scouting: reaching The Catch...";
       await runGame(true, [], chosenTier.id);
     }
-    document.title = "🔍 Scanning all seven questions and five rarity filters...";
-    saved = await harvestAllTiers(document);
-    if (!isCompleteCatchCache(saved)) {
-      const missing = saved.map((item, i) => {
-        const scores = new Set((item.answers || []).map((answer) => Number(answer.score)));
-        if (i === 6) return (item.answers || []).length ? null : "Q7: no answer rows";
-        const tiers = REQUIRED_SCORES.filter((score) => !scores.has(score));
-        return tiers.length ? `Q${i + 1}: ${tiers.join("/")}` : null;
-      }).filter(Boolean);
+    document.title = "🔍 Scanning seven questions for " + chosenTier.label + "...";
+    saved = await harvestAllTiers(document, chosenTier);
+    if (!isCompleteCatchCache(saved, chosenTier.score)) {
+      const missing = saved.map((item, i) =>
+        (item.answers || []).some((answer) => Number(answer.score) === chosenTier.score)
+          ? null
+          : `Q${i + 1}: missing ${chosenTier.label} (+${chosenTier.score})`
+      ).filter(Boolean);
       stats.lastAction = "Scan incomplete — " + (missing.join(", ") || "fewer than 7 questions") + ". Not starting the target dive.";
       renderv11Dashboard();
       document.title = "⚠️ Catch scan incomplete — retry needed";
@@ -1217,7 +1200,7 @@ Last: ${stats.lastAction}`;
     const payload = { gameDay: GAME_DAY, items: saved };
     sessionStorage.setItem(SESSION_ANSWER_KEY, JSON.stringify(payload));
     // Mark the next injection as a verified continuation; this marker is set
-    // only after all seven questions pass all five rarity-score checks.
+    // only after all seven questions pass the selected rarity-score check.
     sessionStorage.setItem("krillion_v11_resume_after_scan", "1");
     if (!clearAllLocalStorage()) {
       sessionStorage.removeItem("krillion_v11_resume_after_scan");
