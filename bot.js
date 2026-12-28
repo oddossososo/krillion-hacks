@@ -73,6 +73,10 @@
     } catch (e) {}
   }
 
+  let scoutWindow = null;
+
+  // Open the game in a separate tab/window so the site does not need to allow iframe embedding.
+  // The popup is opened directly from the user's tier-button click to satisfy popup blockers.
   // Isolated Shadow DOM Rarity Picker
   function askTargetTier() {
     return new Promise((resolve) => {
@@ -170,6 +174,13 @@
         btn.onmouseenter = () => (btn.style.filter = "brightness(1.14)");
         btn.onmouseleave = () => (btn.style.filter = "none");
         btn.onclick = () => {
+          if (!scoutWindow || scoutWindow.closed) {
+            scoutWindow = window.open("https://krillion.io", "krillionScout", "popup=yes,width=1200,height=900");
+          }
+          if (!scoutWindow) {
+            sub.textContent = "Popup blocked. Allow pop-ups for this site, then choose a tier again.";
+            return;
+          }
           host.remove();
           resolve(t);
         };
@@ -427,20 +438,21 @@ Last: ${stats.lastAction}`;
   window.addEventListener("error", () => { stats.lastAction = "Page error detected"; persistV10(); });
   window.addEventListener("unhandledrejection", () => { stats.lastAction = "Async error detected"; persistV10(); });
 
-  // Mount full-screen iframe
-  document.body.innerHTML = "";
-  document.body.style.margin = "0";
-  document.body.style.overflow = "hidden";
-
-  const frame = document.createElement("iframe");
-  frame.src = "https://krillion.io";
-  Object.assign(frame.style, {
-    width: "100vw",
-    height: "100vh",
-    border: "none",
-    display: "block"
-  });
-  document.body.appendChild(frame);
+  // Use a same-origin popup instead of an iframe. This avoids X-Frame-Options/CSP
+  // frame-ancestors restrictions while keeping the Scout game in a separate context.
+  const frame = {
+    get contentDocument() {
+      try { return scoutWindow && !scoutWindow.closed ? scoutWindow.document : null; }
+      catch (error) { return null; }
+    },
+    get contentWindow() {
+      try { return scoutWindow && !scoutWindow.closed ? scoutWindow : null; }
+      catch (error) { return null; }
+    },
+    set src(url) {
+      if (scoutWindow && !scoutWindow.closed) scoutWindow.location.href = url;
+    }
+  };
 
   function bindHumanWatch(win) {
     if (win._kBound) return;
@@ -496,11 +508,20 @@ Last: ${stats.lastAction}`;
   }
 
   const waitReady = () =>
-    new Promise((resolve) => {
-      document.title = "⏳ Loading Krillion...";
+    new Promise((resolve, reject) => {
+      document.title = "⏳ Waiting for Krillion game window...";
+      const started = performance.now();
       const check = () => {
         const d = frame.contentDocument;
         const w = frame.contentWindow;
+        if (!w || !d) {
+          if (performance.now() - started > 15000) {
+            reject(new Error("Cannot access the Krillion game window. Check that the popup stayed open and that both pages are on krillion.io."));
+            return;
+          }
+          setTimeout(check, 100);
+          return;
+        }
         if (d && d.readyState === "complete" && d.body) {
           const hasUI =
             d.querySelector("button.ds-begin-btn, input.ds-input, button.ds-next-btn") ||
