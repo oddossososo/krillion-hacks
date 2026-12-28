@@ -665,25 +665,22 @@ Last: ${stats.lastAction}`;
     const seen = new Set();
     const scoreToTier = { 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" };
 
-    // Current Catch markup uses one <li> per answer. The answer is in
-    // p.text-foam, while the score is a plain number (100), followed by a
-    // separate "+" span. Older code expected a "+100" badge and missed every row.
+    // Expanded Catch results are plain list items, not buttons:
+    // <li> ... <span class="text-foam">Estonia</span> ... <span>+85</span></li>
+    // Only accept rows with an explicit +score badge so question summaries
+    // and unrelated list items cannot be mistaken for answer results.
     const rows = Array.from(panel.querySelectorAll("li"));
     for (const row of rows) {
-      const button = row.querySelector(":scope > button[aria-expanded], :scope > button");
-      if (!button) continue;
-
-      const answerEl = button.querySelector("p.text-foam, p[class*='text-foam']");
-      const answer = (answerEl?.textContent || "").replace(/\\s+/g, " ").trim();
-      if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
-
-      const scoreEl = Array.from(button.children).find((el) =>
-        el.tagName === "SPAN" && /^\\d+$/.test(el.textContent.trim()) &&
-        [100, 85, 60, 30, 10].includes(Number(el.textContent.trim()))
+      const scoreEl = Array.from(row.children).find((el) =>
+        el.tagName === "SPAN" && /^\+(?:100|85|60|30|10)$/.test(el.textContent.trim())
       );
       if (!scoreEl) continue;
 
-      const score = Number(scoreEl.textContent.trim());
+      const answerEl = row.querySelector("span.text-foam, span[class~='text-foam']");
+      const answer = (answerEl?.textContent || "").replace(/\s+/g, " ").trim();
+      if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
+
+      const score = Number(scoreEl.textContent.trim().slice(1));
       const key = catchAnswerKey(answer);
       if (seen.has(key)) continue;
       seen.add(key);
