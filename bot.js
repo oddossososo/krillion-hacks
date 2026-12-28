@@ -881,20 +881,34 @@ Last: ${stats.lastAction}`;
 
       const answers = [];
       if (i === 6) {
-        // Q7 has no rarity-filter controls. Its expanded Answers list already
-        // contains the available ranked rows, so take the first visible answer
-        // for each score instead of trying to click nonexistent filters.
-        const q7Panel = findCatchAnswerPanel(openedBtn);
-        const q7Rows = extractCatchRows(q7Panel, promptText, { id: "q7" });
-        if (!q7Rows.length) {
-          stats.lastAction = "Q7: expanded Answers list not found or rows could not be parsed";
+        // Q7 can appear with or without rarity filters depending on the daily
+        // question. Detect the controls at runtime instead of assuming either.
+        const q7FilterPanel = findCatchPanel(openedBtn);
+        const q7HasAllFilters = CATCH_TIERS
+          .filter((tier) => tier.score !== null)
+          .every((tier) => !!catchFilterButton(q7FilterPanel, tier));
+
+        if (q7HasAllFilters) {
+          for (const tier of CATCH_TIERS.filter((item) => item.score !== null)) {
+            const batch = await harvestTierAnswers(i, promptText, tier);
+            answers.push(...batch);
+            stats.lastAction = "Q7 " + tier.label + ": " + batch.length + " answers";
+            renderv11Dashboard();
+          }
+        } else {
+          // No complete rarity-filter set: read the first visible answer for
+          // each score from Q7's own expanded Answers list.
+          const q7Panel = findCatchAnswerPanel(openedBtn);
+          const q7Rows = extractCatchRows(q7Panel, promptText, { id: "q7" });
+          for (const score of [100, 85, 60, 30, 10]) {
+            const firstAtScore = q7Rows.find((item) => item.score === score);
+            if (firstAtScore) answers.push(firstAtScore);
+          }
+          stats.lastAction = q7Rows.length
+            ? "Q7: read available answers directly (no rarity filters)"
+            : "Q7: answer list not found or rows could not be parsed";
+          renderv11Dashboard();
         }
-        for (const score of [100, 85, 60, 30, 10]) {
-          const firstAtScore = q7Rows.find((item) => item.score === score);
-          if (firstAtScore) answers.push(firstAtScore);
-        }
-        stats.lastAction = "Q7: read available answers directly (no rarity filters)";
-        renderv11Dashboard();
       } else {
         for (const tier of CATCH_TIERS.filter((item) => item.score !== null)) {
           const batch = await harvestTierAnswers(i, promptText, tier);
