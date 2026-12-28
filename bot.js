@@ -685,13 +685,23 @@ Last: ${stats.lastAction}`;
     );
   }
 
+  function isCatchAnswerRow(row) {
+    if (!row || !row.matches("li.flex.items-start")) return false;
+    const hasAnswer = !!row.querySelector(":scope > span:nth-child(2) span.text-foam");
+    const hasScore = Array.from(row.children).some((el) =>
+      el.tagName === "SPAN" && /^\\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
+    );
+    return hasAnswer && hasScore;
+  }
+
   function catchListContainer(panel) {
-    // The filter buttons are one level below the answer-list wrapper on the
-    // current Krillion layout. Search upward because the scroll area is a
-    // sibling of the filter panel, not one of its descendants.
+    // Ignore the seven accordion rows: answer rows have both a text-foam
+    // answer in their second direct child and a direct +score span.
     let scope = panel;
-    for (let depth = 0; scope && depth < 5; depth++, scope = scope.parentElement) {
-      if (scope.querySelector("li.flex.items-start")) return scope;
+    for (let depth = 0; scope && depth < 6; depth++, scope = scope.parentElement) {
+      if (Array.from(scope.querySelectorAll("li.flex.items-start")).some(isCatchAnswerRow)) {
+        return scope;
+      }
     }
     return panel;
   }
@@ -708,15 +718,14 @@ Last: ${stats.lastAction}`;
     const seen = new Set();
     const scoreToTier = { 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" };
 
-    // The rarity controls and answer list can live in sibling containers.
-    // Walk upward from the filter panel and use the nearest ancestor that
-    // actually contains answer rows, instead of assuming rows are inside panel.
+    // The accordion itself can contain <li> elements too. Only accept the
+    // answer-list row shape: second child contains span.text-foam and a direct
+    // sibling contains the +100/+85/+60/+30/+10 score.
     let scope = panel;
     let bestRows = [];
-    for (let depth = 0; scope && depth < 5; depth++, scope = scope.parentElement) {
-      const rows = Array.from(scope.querySelectorAll("li.flex.items-start"));
+    for (let depth = 0; scope && depth < 6; depth++, scope = scope.parentElement) {
+      const rows = Array.from(scope.querySelectorAll("li.flex.items-start")).filter(isCatchAnswerRow);
       if (rows.length > bestRows.length) bestRows = rows;
-      if (rows.length >= 1) break;
     }
 
     for (const row of bestRows) {
