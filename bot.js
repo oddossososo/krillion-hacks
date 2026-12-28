@@ -795,11 +795,8 @@ Last: ${stats.lastAction}`;
         if (match) tiers[tier.id] = match.answer;
       }
 
-      // Fallback to the revealed answer only when a rarity filter yielded no row.
-      const revealed = btn.querySelector("p.text-foam")?.textContent.trim() || "";
-      for (const tier of CATCH_TIERS) {
-        if (!tiers[tier.id] && revealed) tiers[tier.id] = revealed;
-      }
+      // Do not copy the revealed answer into missing rarity tiers.
+      // Doing so falsely marked an incomplete scan as complete.
 
       out.push({
         p: promptText.toLowerCase(),
@@ -1030,42 +1027,62 @@ Last: ${stats.lastAction}`;
     }
   };
 
-  // Main pipeline:
-  // 1. Run 1 (Smart Scout) -> 2. Parallel Harvest -> 3. Clear localStorage except answer caches -> 4. Reload Iframe -> 5. Run 2 with saved answers
+  // A cache is valid only when all seven questions contain actual harvested
+  // answer rows for every rarity score. A question count alone is not enough.
+  const REQUIRED_SCORES = [100, 85, 60, 30, 10];
+  const isCompleteCatchCache = (items) =>
+    Array.isArray(items) && items.length === 7 && items.every((item) => {
+      const scores = new Set((item.answers || []).map((answer) => Number(answer.score)));
+      return REQUIRED_SCORES.every((score) => scores.has(score));
+    });
+
+  // Scout -> verify every tier -> preserve answer sheet -> clean reload -> play.
   let raw = safeRead(STORAGE_KEY, null);
   if (!raw) {
     const legacy = safeRead(LEGACY_STORAGE_KEY, null);
-    if (legacy?.utcDate === TODAY_UTC && Array.isArray(legacy.items)) {
-      raw = legacy;
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy)); } catch {}
-    }
+    if (legacy?.utcDate === TODAY_UTC && Array.isArray(legacy.items)) raw = legacy;
   }
   let saved = raw && raw.utcDate === TODAY_UTC && Array.isArray(raw.items) ? raw.items : [];
-  if (saved.length) stats.cacheHits++;
-
-  if (raw && raw.utcDate !== TODAY_UTC) {
-    localStorage.removeItem(STORAGE_KEY);
+  const cacheComplete = isCompleteCatchCache(saved);
+  if (cacheComplete) {
+    stats.cacheHits++;
+    stats.lastAction = "Verified complete answer cache; skipping Scout scan";
+  } else {
+    stats.lastAction = "Answer cache incomplete; Scout scan required";
+    saved = [];
   }
 
-  const doc1 = frame.contentDocument;
-  if (saved.length < 7) {
+  if (raw && raw.utcDate !== TODAY_UTC) localStorage.removeItem(STORAGE_KEY);
+
+  if (!cacheComplete) {
+    const doc1 = frame.contentDocument;
     if (!isCatchScreen(doc1)) {
-      document.title = "🧠 Smart Scouting (Run 1)...";
+      document.title = "🧠 Smart Scouting: reaching The Catch...";
       await runGame(true, [], chosenTier.id);
     }
+    document.title = "🔍 Scanning all seven questions and five rarity filters...";
     saved = await harvestAllTiers(frame.contentDocument);
+    if (!isCompleteCatchCache(saved)) {
+      const missing = saved.map((item, i) => {
+        const scores = new Set((item.answers || []).map((answer) => Number(answer.score)));
+        const tiers = REQUIRED_SCORES.filter((score) => !scores.has(score));
+        return tiers.length ? `Q${i + 1}: ${tiers.join("/")}` : null;
+      }).filter(Boolean);
+      stats.lastAction = "Scan incomplete — " + (missing.join(", ") || "fewer than 7 questions") + ". Not starting the target dive.";
+      renderV10Dashboard();
+      document.title = "⚠️ Catch scan incomplete — retry needed";
+      return;
+    }
   }
 
-  if (!saved.length) return;
-
-  // Clear this origin's localStorage, restoring only the saved answer caches.
-  // The in-memory 'saved' array remains available for the second run.
+  // Persist the verified sheet before clearing anything else.
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items: saved }));
   clearLocalStorageExceptAnswers(saved);
-  document.title = "🔄 Reloading game with saved answers...";
+  document.title = "🔄 Reloading Krillion with verified answers...";
   frame.src = "https://krillion.io";
   await waitReady();
 
-  // Run 2: Play the fresh dive using your chosen rarity tier
+  // Do not start the selected-tier dive unless the answer sheet passed verification.
   await runGame(false, saved, chosenTier.id);
   playChime();
   stats.lastAction = `${chosenTier.label} run complete`;
