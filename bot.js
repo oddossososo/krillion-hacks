@@ -742,9 +742,13 @@ Last: ${stats.lastAction}`;
     return found;
   }
 
-  async function harvestTierAnswers(roundButton, promptText, tier) {
-    // Krillion re-renders the Catch panel when a rarity filter changes.
-    // Never keep using a panel/button/list reference from before that render.
+  async function harvestTierAnswers(roundIndex, promptText, tier) {
+    // Each question is an expandable row button. Clicking a rarity filter
+    // re-renders the accordion, so reacquire that question button by index
+    // before every lookup instead of retaining a detached DOM node.
+    const currentRoundButton = () => getCatchRoundButtons(document)[roundIndex] || null;
+    let roundButton = currentRoundButton();
+    if (!roundButton) return [];
     let panel = findCatchPanel(roundButton);
     let filter = catchFilterButton(panel, tier);
     if (!filter) return [];
@@ -762,6 +766,8 @@ Last: ${stats.lastAction}`;
     // Reacquire the panel and scroll container after each render/scroll.
     for (let page = 0; page < 600; page++) {
       while (isPaused()) await sleep(60);
+      roundButton = currentRoundButton();
+      if (!roundButton) break;
       panel = findCatchPanel(roundButton);
 
       for (const item of extractCatchRows(panel, promptText, tier)) {
@@ -815,7 +821,10 @@ Last: ${stats.lastAction}`;
     const out = [];
     for (let i = 0; i < 7; i++) {
       while (isPaused()) await sleep(60);
-      const btn = btns[i];
+      // Refresh the accordion buttons for every question: opening a row or
+      // changing a rarity filter can cause the framework to replace the DOM.
+      const btn = getCatchRoundButtons(d)[i];
+      if (!btn) continue;
       const promptText =
         btn.querySelector("p.uppercase")?.textContent.trim() ||
         btn.innerText.split("\n")[0]?.trim() ||
@@ -824,13 +833,19 @@ Last: ${stats.lastAction}`;
 
       if (btn.getAttribute("aria-expanded") !== "true") {
         botDo(() => btn.click());
-        await sleep(180);
+        await sleep(300);
       }
 
-      const panel = findCatchPanel(btn);
+      const openedBtn = getCatchRoundButtons(d)[i];
+      if (!openedBtn || openedBtn.getAttribute("aria-expanded") !== "true") {
+        stats.lastAction = "Q" + (i + 1) + ": couldn't open question panel";
+        renderv11Dashboard();
+        continue;
+      }
+
       const answers = [];
       for (const tier of CATCH_TIERS) {
-        const batch = await harvestTierAnswers(btn, promptText, tier);
+        const batch = await harvestTierAnswers(i, promptText, tier);
         answers.push(...batch);
         stats.lastAction = "Q" + (i + 1) + " " + tier.label + ": " + batch.length + " answers";
         renderv11Dashboard();
