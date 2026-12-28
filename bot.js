@@ -696,37 +696,31 @@ Last: ${stats.lastAction}`;
     const seen = new Set();
     const scoreToTier = { 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" };
 
-    // V12: answer rows use this exact structure:
-    // <li class="flex items-start ..."><span class="text-[14px] text-foam">Answer</span>...
-    // Search every relevant ancestor instead of stopping at the first scope,
-    // which may contain only the collapsed question summary.
-    // The panel finder now returns the shared question/filter/list container.
-    // Avoid scanning the whole document, which can mix rows from other rounds.
-    const scopes = [panel].filter(Boolean);
-    const answerElements = [];
-    const elementSeen = new Set();
-    for (const scope of scopes) {
-      for (const el of scope.querySelectorAll("li.flex.items-start span.text-foam, li span.text-foam[class*='text-[14px]']")) {
-        if (!elementSeen.has(el)) {
-          elementSeen.add(el);
-          answerElements.push(el);
-        }
-      }
+    // The rarity controls and answer list can live in sibling containers.
+    // Walk upward from the filter panel and use the nearest ancestor that
+    // actually contains answer rows, instead of assuming rows are inside panel.
+    let scope = panel;
+    let bestRows = [];
+    for (let depth = 0; scope && depth < 5; depth++, scope = scope.parentElement) {
+      const rows = Array.from(scope.querySelectorAll("li.flex.items-start"));
+      if (rows.length > bestRows.length) bestRows = rows;
+      if (rows.length >= 1) break;
     }
 
-    for (const answerEl of answerElements) {
-      const answer = (answerEl.textContent || "").replace(/\s+/g, " ").trim();
-      if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
-
-      const row = answerEl.closest("li");
-      if (!row || !row.classList.contains("flex") || !row.classList.contains("items-start")) continue;
-
+    for (const row of bestRows) {
       const scoreEl = Array.from(row.children).find((el) =>
-        el.tagName === "SPAN" && /^\+(?:100|85|60|30|10)$/.test(el.textContent.trim())
+        el.tagName === "SPAN" && /^\\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
       );
       const explicitScore = scoreEl ? Number(scoreEl.textContent.trim().slice(1)) : null;
       const score = explicitScore ?? tier.score;
       if (![100, 85, 60, 30, 10].includes(score)) continue;
+
+      // The answer is the first text-foam span in the row's content column.
+      // Ignore the separate YOU badge and description text.
+      const contentColumn = row.children[1];
+      const answerEl = contentColumn?.querySelector("span.text-foam");
+      const answer = (answerEl?.textContent || "").replace(/\\s+/g, " ").trim();
+      if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
 
       const key = catchAnswerKey(answer);
       if (seen.has(key)) continue;
