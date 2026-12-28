@@ -524,7 +524,7 @@ Last: ${stats.lastAction}`;
           return;
         }
         if (performance.now() - started > 20000) {
-          const page = d?.body?.innerText?.slice(0, 180).replace(/\\s+/g, " ") || "No page content";
+          const page = d?.body?.innerText?.slice(0, 180).replace(/\s+/g, " ") || "No page content";
           reject(new Error("Krillion opened, but the game screen was not detected within 20 seconds. Current page: " + page + ". Open the Daily Dive page first, then run the script again."));
           return;
         }
@@ -709,7 +709,7 @@ Last: ${stats.lastAction}`;
 
     for (const row of bestRows) {
       const scoreEl = Array.from(row.children).find((el) =>
-        el.tagName === "SPAN" && /^\\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
+        el.tagName === "SPAN" && /^\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
       );
       const explicitScore = scoreEl ? Number(scoreEl.textContent.trim().slice(1)) : null;
       const score = explicitScore ?? tier.score;
@@ -719,7 +719,7 @@ Last: ${stats.lastAction}`;
       // Ignore the separate YOU badge and description text.
       const contentColumn = row.children[1];
       const answerEl = contentColumn?.querySelector("span.text-foam");
-      const answer = (answerEl?.textContent || "").replace(/\\s+/g, " ").trim();
+      const answer = (answerEl?.textContent || "").replace(/\s+/g, " ").trim();
       if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
 
       const key = catchAnswerKey(answer);
