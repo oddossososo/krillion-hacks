@@ -658,19 +658,27 @@ Last: ${stats.lastAction}`;
   }
 
   function findCatchAnswerPanel(roundButton) {
-    // Q7 has no rarity filters. Find the nearest ancestor containing its
-    // own Answers list instead of falling back to the question button's parent.
+    // Q7 has no rarity filters. Resolve the Answers list belonging to this
+    // exact expanded question, not the first list found in a broad ancestor.
     for (let node = roundButton?.parentElement, depth = 0;
-      node && depth < 10; node = node.parentElement, depth++) {
-      if (node.querySelector?.('ul[aria-label="Answers"]')) return node;
+      node && depth < 12; node = node.parentElement, depth++) {
+      const lists = Array.from(node.querySelectorAll?.('ul[aria-label="Answers"]') || []);
+      if (lists.length === 1) return lists[0];
+      if (lists.length > 1) {
+        // Prefer the list whose nearest containing question card is this
+        // expanded round; stop before climbing into a container of siblings.
+        const ownCard = roundButton.closest("li");
+        const ownLists = lists.filter((list) => ownCard?.contains(list));
+        if (ownLists.length === 1) return ownLists[0];
+        return lists[0];
+      }
     }
     return null;
   }
 
   function catchAnswerList(panel) {
-    // The captured Catch DOM shows the answer rows live in this exact list.
-    // Do not search broad ancestors: that can mix neighbouring accordions
-    // and can select the question <li> instead of the scrollable answer <ul>.
+    // Accept either the exact Answers <ul> or a container holding it.
+    if (panel?.matches?.('ul[aria-label="Answers"]')) return panel;
     return panel?.querySelector('ul[aria-label="Answers"]') || null;
   }
 
@@ -848,8 +856,8 @@ Last: ${stats.lastAction}`;
           answers.push(...batch);
           stats.lastAction = "Q7 " + targetTier.label + ": " + batch.length + " answer";
         } else {
-          const q7Panel = findCatchAnswerPanel(openedBtn);
-          const q7Rows = extractCatchRows(q7Panel, promptText, targetTier);
+          const q7AnswerList = findCatchAnswerPanel(openedBtn);
+          const q7Rows = extractCatchRows(q7AnswerList, promptText, targetTier);
           const match = targetTier.id === "deepcut"
             ? q7Rows[1]
             : q7Rows.find((item) => item.score === targetTier.score);
