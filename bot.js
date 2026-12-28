@@ -683,29 +683,34 @@ Last: ${stats.lastAction}`;
     const seen = new Set();
     const scoreToTier = { 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" };
 
-    // V11: the answer text itself is the span.text-foam element
-    // (for example: <span class="text-[14px] text-foam">Abaciscus</span>).
-    // Do not require a button or a score badge: filtered lists can be at
-    // their scroll end and the active filter already tells us the tier.
-    const scopes = [panel, panel?.parentElement, document].filter(Boolean);
-    let answerElements = [];
+    // V12: answer rows use this exact structure:
+    // <li class="flex items-start ..."><span class="text-[14px] text-foam">Answer</span>...
+    // Search every relevant ancestor instead of stopping at the first scope,
+    // which may contain only the collapsed question summary.
+    const scopes = [...new Set([panel, panel?.parentElement, panel?.parentElement?.parentElement, document].filter(Boolean))];
+    const answerElements = [];
+    const elementSeen = new Set();
     for (const scope of scopes) {
-      answerElements = Array.from(scope.querySelectorAll("span.text-foam"))
-        .filter((el) => el.classList.contains("text-[14px]"));
-      if (answerElements.length) break;
+      for (const el of scope.querySelectorAll("li.flex.items-start span.text-foam, li span.text-foam[class*='text-[14px]']")) {
+        if (!elementSeen.has(el)) {
+          elementSeen.add(el);
+          answerElements.push(el);
+        }
+      }
     }
 
     for (const answerEl of answerElements) {
-      const answer = (answerEl.textContent || "").replace(/\\s+/g, " ").trim();
+      const answer = (answerEl.textContent || "").replace(/\s+/g, " ").trim();
       if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
 
       const row = answerEl.closest("li");
-      const scoreEl = row && Array.from(row.children).find((el) =>
-        el.tagName === "SPAN" && /^\\+(?:100|85|60|30|10)$/.test(el.textContent.trim())
+      if (!row || !row.classList.contains("flex") || !row.classList.contains("items-start")) continue;
+
+      const scoreEl = Array.from(row.children).find((el) =>
+        el.tagName === "SPAN" && /^\+(?:100|85|60|30|10)$/.test(el.textContent.trim())
       );
-      const score = scoreEl
-        ? Number(scoreEl.textContent.trim().slice(1))
-        : tier.score;
+      const explicitScore = scoreEl ? Number(scoreEl.textContent.trim().slice(1)) : null;
+      const score = explicitScore ?? tier.score;
       if (![100, 85, 60, 30, 10].includes(score)) continue;
 
       const key = catchAnswerKey(answer);
@@ -713,7 +718,6 @@ Last: ${stats.lastAction}`;
       seen.add(key);
       found.push({ answer, score, tier: scoreToTier[score] || tier.id });
     }
-
     return found;
   }
 
