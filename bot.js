@@ -712,9 +712,9 @@ Last: ${stats.lastAction}`;
 
       const contentColumn = row.children[1];
       const answerEl = contentColumn?.querySelector("span.text-foam");
-      const answer = (answerEl?.textContent || "").replace(/\\s+/g, " ").trim();
+      const answer = (answerEl?.textContent || "").replace(/\s+/g, " ").trim();
       const scoreEl = Array.from(row.children).find((el) =>
-        el.tagName === "SPAN" && /^\\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
+        el.tagName === "SPAN" && /^\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
       );
       const score = scoreEl ? Number(scoreEl.textContent.trim().slice(1)) : null;
 
