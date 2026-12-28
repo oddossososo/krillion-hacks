@@ -2,7 +2,23 @@
   const STORAGE_KEY = "krillion_v11_smart";
   const LEGACY_STORAGE_KEY = "krillion_v9_smart";
   const SESSION_ANSWER_KEY = "krillion_v11_answer_sheet";
-  const TODAY_UTC = new Date().toISOString().slice(0, 10);
+  // Daily Dive content rolls over at 03:30 Adelaide time, not UTC midnight.
+  const getGameDayKey = () => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Australia/Adelaide",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date()).reduce((out, part) => {
+      out[part.type] = part.value;
+      return out;
+    }, {});
+    let day = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)));
+    if (Number(parts.hour) < 3 || (Number(parts.hour) === 3 && Number(parts.minute) < 30)) {
+      day.setUTCDate(day.getUTCDate() - 1);
+    }
+    return day.toISOString().slice(0, 10);
+  };
+  const GAME_DAY = getGameDayKey();
   const API_BASE = ["https://", "api.", "datamuse.com", "/words"].join("");
   // Keep the exact game route the user launched the script from.
   const GAME_URL = window.location.href;
@@ -854,11 +870,25 @@ Last: ${stats.lastAction}`;
       }
 
       const answers = [];
-      for (const tier of CATCH_TIERS.filter((item) => item.score !== null)) {
-        const batch = await harvestTierAnswers(i, promptText, tier);
-        answers.push(...batch);
-        stats.lastAction = "Q" + (i + 1) + " " + tier.label + ": " + batch.length + " answers";
+      if (i === 6) {
+        // Q7 has no rarity-filter controls. Its expanded Answers list already
+        // contains the available ranked rows, so take the first visible answer
+        // for each score instead of trying to click nonexistent filters.
+        const q7Panel = findCatchPanel(openedBtn);
+        const q7Rows = extractCatchRows(q7Panel, promptText, { id: "q7" });
+        for (const score of [100, 85, 60, 30, 10]) {
+          const firstAtScore = q7Rows.find((item) => item.score === score);
+          if (firstAtScore) answers.push(firstAtScore);
+        }
+        stats.lastAction = "Q7: read available answers directly (no rarity filters)";
         renderv11Dashboard();
+      } else {
+        for (const tier of CATCH_TIERS.filter((item) => item.score !== null)) {
+          const batch = await harvestTierAnswers(i, promptText, tier);
+          answers.push(...batch);
+          stats.lastAction = "Q" + (i + 1) + " " + tier.label + ": " + batch.length + " answers";
+          renderv11Dashboard();
+        }
       }
 
       const unique = [...new Map(
@@ -883,7 +913,7 @@ Last: ${stats.lastAction}`;
 
     if (out.length) {
       for (const item of out) rememberTierEvidence(item.p, item.tiers);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items: out }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ gameDay: GAME_DAY, items: out }));
       stats.lastAction = "Harvested " + out.length + " Catch questions / " +
         out.reduce((sum, item) => sum + (item.answers?.length || 0), 0) + " answer records";
       persistv11();
@@ -1102,9 +1132,13 @@ Last: ${stats.lastAction}`;
   // answer rows for every rarity score. A question count alone is not enough.
   const REQUIRED_SCORES = [100, 85, 60, 30, 10];
   const isCompleteCatchCache = (items) =>
-    Array.isArray(items) && items.length === 7 && items.every((item) => {
+    Array.isArray(items) && items.length === 7 && items.every((item, index) => {
       const scores = new Set((item.answers || []).map((answer) => Number(answer.score)));
-      return REQUIRED_SCORES.every((score) => scores.has(score));
+      // Q1-Q6 have five rarity filters. Q7 has no filters, so require at least
+      // one real answer row there and accept only scores actually present.
+      return index === 6
+        ? (item.answers || []).length > 0
+        : REQUIRED_SCORES.every((score) => scores.has(score));
     });
 
   // Scout -> verify every tier -> store the answer sheet in sessionStorage -> clear localStorage -> refresh.
@@ -1113,9 +1147,9 @@ Last: ${stats.lastAction}`;
   if (!raw) raw = safeRead(STORAGE_KEY, null);
   if (!raw) {
     const legacy = safeRead(LEGACY_STORAGE_KEY, null);
-    if (legacy?.utcDate === TODAY_UTC && Array.isArray(legacy.items)) raw = legacy;
+    if (legacy?.gameDay === GAME_DAY && Array.isArray(legacy.items)) raw = legacy;
   }
-  let saved = raw && raw.utcDate === TODAY_UTC && Array.isArray(raw.items) ? raw.items : [];
+  let saved = raw && raw.gameDay === GAME_DAY && Array.isArray(raw.items) ? raw.items : [];
   const cacheComplete = isCompleteCatchCache(saved);
   if (cacheComplete) {
     stats.cacheHits++;
@@ -1125,7 +1159,7 @@ Last: ${stats.lastAction}`;
     saved = [];
   }
 
-  if (raw && raw.utcDate !== TODAY_UTC) localStorage.removeItem(STORAGE_KEY);
+  if (raw && raw.gameDay !== GAME_DAY) localStorage.removeItem(STORAGE_KEY);
 
   if (!cacheComplete) {
     const doc1 = document;
@@ -1138,6 +1172,7 @@ Last: ${stats.lastAction}`;
     if (!isCompleteCatchCache(saved)) {
       const missing = saved.map((item, i) => {
         const scores = new Set((item.answers || []).map((answer) => Number(answer.score)));
+        if (i === 6) return (item.answers || []).length ? null : "Q7: no answer rows";
         const tiers = REQUIRED_SCORES.filter((score) => !scores.has(score));
         return tiers.length ? `Q${i + 1}: ${tiers.join("/")}` : null;
       }).filter(Boolean);
@@ -1152,7 +1187,7 @@ Last: ${stats.lastAction}`;
   // and refresh this same tab. Refresh ends this console execution, so paste the
   // loader again after reload; it will resume from the saved answer sheet.
   if (!cacheComplete) {
-    const payload = { utcDate: TODAY_UTC, items: saved };
+    const payload = { gameDay: GAME_DAY, items: saved };
     sessionStorage.setItem(SESSION_ANSWER_KEY, JSON.stringify(payload));
     // Mark the next injection as a verified continuation; this marker is set
     // only after all seven questions pass all five rarity-score checks.
