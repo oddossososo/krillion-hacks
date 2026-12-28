@@ -701,6 +701,16 @@ Last: ${stats.lastAction}`;
     );
   }
 
+  function findCatchAnswerPanel(roundButton) {
+    // Q7 has no rarity filters. Find the nearest ancestor containing its
+    // own Answers list instead of falling back to the question button's parent.
+    for (let node = roundButton?.parentElement, depth = 0;
+      node && depth < 10; node = node.parentElement, depth++) {
+      if (node.querySelector?.('ul[aria-label="Answers"]')) return node;
+    }
+    return null;
+  }
+
   function catchAnswerList(panel) {
     // The captured Catch DOM shows the answer rows live in this exact list.
     // Do not search broad ancestors: that can mix neighbouring accordions
@@ -874,8 +884,11 @@ Last: ${stats.lastAction}`;
         // Q7 has no rarity-filter controls. Its expanded Answers list already
         // contains the available ranked rows, so take the first visible answer
         // for each score instead of trying to click nonexistent filters.
-        const q7Panel = findCatchPanel(openedBtn);
+        const q7Panel = findCatchAnswerPanel(openedBtn);
         const q7Rows = extractCatchRows(q7Panel, promptText, { id: "q7" });
+        if (!q7Rows.length) {
+          stats.lastAction = "Q7: expanded Answers list not found or rows could not be parsed";
+        }
         for (const score of [100, 85, 60, 30, 10]) {
           const firstAtScore = q7Rows.find((item) => item.score === score);
           if (firstAtScore) answers.push(firstAtScore);
