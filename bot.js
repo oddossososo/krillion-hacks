@@ -642,6 +642,24 @@ Last: ${stats.lastAction}`;
 
   const catchAnswerKey = (answer) => (answer || "").toLowerCase().replace(/\s+/g, " ").trim();
 
+  function findCatchPanel(roundButton) {
+    // The expanded answer panel may be a sibling of the question <li>,
+    // not a child of the button's immediate parent. Climb until the
+    // rarity filter controls are inside the same container.
+    let node = roundButton;
+    for (let depth = 0; node && depth < 8; depth++, node = node.parentElement) {
+      const filters = node.querySelectorAll?.("button[aria-pressed]") || [];
+      const hasCatchFilter = Array.from(filters).some((button) => {
+        const label = button.textContent.replace(/\\s+/g, " ").trim().toLowerCase();
+        return ["all", "krillion", "deep cut", "rare", "schooler", "plankton"].some(
+          (name) => label === name || label.startsWith(name + " ")
+        );
+      });
+      if (hasCatchFilter) return node;
+    }
+    return roundButton.parentElement || roundButton;
+  }
+
   function catchFilterButton(panel, tier) {
     return Array.from(panel.querySelectorAll("button[aria-pressed]")).find((button) => {
       const directText = Array.from(button.childNodes)
@@ -772,7 +790,7 @@ Last: ${stats.lastAction}`;
         await sleep(180);
       }
 
-      const panel = btn.parentElement || btn;
+      const panel = findCatchPanel(btn);
       const answers = [];
       for (const tier of CATCH_TIERS) {
         const batch = await harvestTierAnswers(panel, promptText, tier);
