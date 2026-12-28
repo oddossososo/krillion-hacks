@@ -164,9 +164,21 @@
         row.append(name, select);
         card.appendChild(row);
       }
+      const randomButton = document.createElement("button");
+      randomButton.type = "button";
+      randomButton.textContent = "🎲 Randomize all 7 rarities";
+      Object.assign(randomButton.style, { width: "100%", marginTop: "14px", padding: "10px", border: "1px solid #38bdf8", borderRadius: "10px", background: "#12304a", color: "#bae6fd", fontWeight: "800", fontSize: "13px", cursor: "pointer" });
+      randomButton.onclick = () => {
+        // Choose each question's rarity independently, then let the existing
+        // verified scan and automatic dive flow run normally.
+        selects.forEach((select) => {
+          select.selectedIndex = Math.floor(Math.random() * tiers.length);
+        });
+      };
+
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = "Save choices & start";
+      button.textContent = "Save choices & auto-play";
       Object.assign(button.style, { width: "100%", marginTop: "14px", padding: "12px", border: "0", borderRadius: "10px", background: "#0284c7", color: "white", fontWeight: "800", fontSize: "14px", cursor: "pointer" });
       button.onclick = () => {
         const questionTiers = selects.map(select => select.value);
@@ -175,7 +187,7 @@
         resolve(questionTiers);
       };
       card.prepend(title, sub);
-      card.appendChild(button);
+      card.append(randomButton, button);
       overlay.appendChild(card);
       shadow.appendChild(overlay);
     });
