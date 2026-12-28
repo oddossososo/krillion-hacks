@@ -145,15 +145,21 @@
         { id: "plankton", label: "🦠 Planktons", desc: "Most common (~10)", color: "#475569" }
       ];
 
-      // After the same-tab refresh, automatically reuse the tier chosen before Scout.
+      // Reuse the tier only after a verified scan explicitly scheduled a
+      // same-tab refresh. A failed/partial scan must ask again on the next run.
+      const isVerifiedResume = sessionStorage.getItem("krillion_v11_resume_after_scan") === "1";
       const pendingTierId = sessionStorage.getItem("krillion_v11_pending_tier");
-      if (pendingTierId) {
+      if (isVerifiedResume && pendingTierId) {
+        sessionStorage.removeItem("krillion_v11_resume_after_scan");
         sessionStorage.removeItem("krillion_v11_pending_tier");
         const pendingTier = tiers.find((tier) => tier.id === pendingTierId);
         if (pendingTier) {
           resolve(pendingTier);
           return;
         }
+      } else if (!isVerifiedResume) {
+        // Discard stale choices left behind by an incomplete previous scan.
+        sessionStorage.removeItem("krillion_v11_pending_tier");
       }
 
       const btnWrap = document.createElement("div");
@@ -643,19 +649,17 @@ Last: ${stats.lastAction}`;
   const catchAnswerKey = (answer) => (answer || "").toLowerCase().replace(/\s+/g, " ").trim();
 
   function findCatchPanel(roundButton) {
-    // The expanded answer panel may be a sibling of the question <li>,
-    // not a child of the button's immediate parent. Climb until the
-    // rarity filter controls are inside the same container.
+    // Return the smallest ancestor that contains the complete rarity-filter
+    // group. Requiring the whole group avoids mistaking unrelated buttons for
+    // the Catch panel.
+    const expected = ["all", "krillion", "deep cut", "rare", "schooler", "plankton"];
     let node = roundButton;
-    for (let depth = 0; node && depth < 8; depth++, node = node.parentElement) {
-      const filters = node.querySelectorAll?.("button[aria-pressed]") || [];
-      const hasCatchFilter = Array.from(filters).some((button) => {
-        const label = button.textContent.replace(/\\s+/g, " ").trim().toLowerCase();
-        return ["all", "krillion", "deep cut", "rare", "schooler", "plankton"].some(
-          (name) => label === name || label.startsWith(name + " ")
-        );
-      });
-      if (hasCatchFilter) return node;
+    for (let depth = 0; node && depth < 10; depth++, node = node.parentElement) {
+      const labels = Array.from(node.querySelectorAll?.("button[aria-pressed]") || [])
+        .map((button) => (button.textContent || "").replace(/\s+/g, " ").trim().toLowerCase())
+        .map((label) => label.replace(/\s+\d[\d,]*.*$/, ""));
+      const found = new Set(labels);
+      if (expected.every((name) => found.has(name))) return node;
     }
     return roundButton.parentElement || roundButton;
   }
@@ -687,7 +691,9 @@ Last: ${stats.lastAction}`;
     // <li class="flex items-start ..."><span class="text-[14px] text-foam">Answer</span>...
     // Search every relevant ancestor instead of stopping at the first scope,
     // which may contain only the collapsed question summary.
-    const scopes = [...new Set([panel, panel?.parentElement, panel?.parentElement?.parentElement, document].filter(Boolean))];
+    // The panel finder now returns the shared question/filter/list container.
+    // Avoid scanning the whole document, which can mix rows from other rounds.
+    const scopes = [panel].filter(Boolean);
     const answerElements = [];
     const elementSeen = new Set();
     for (const scope of scopes) {
@@ -1027,8 +1033,12 @@ Last: ${stats.lastAction}`;
   const clearAllLocalStorage = () => {
     try {
       localStorage.clear();
+      if (localStorage.length !== 0) {
+        stats.lastAction = "localStorage cleanup could not be verified (" + localStorage.length + " keys remain)";
+        return false;
+      }
       answerOnlyStorageMode = true;
-      stats.lastAction = "Cleared all localStorage; answer sheet is in sessionStorage";
+      stats.lastAction = "Verified localStorage is empty; answer sheet remains in sessionStorage";
       return true;
     } catch (error) {
       stats.lastAction = "Could not clear localStorage: " + (error?.message || "storage error");
@@ -1092,7 +1102,13 @@ Last: ${stats.lastAction}`;
   if (!cacheComplete) {
     const payload = { utcDate: TODAY_UTC, items: saved };
     sessionStorage.setItem(SESSION_ANSWER_KEY, JSON.stringify(payload));
-    if (!clearAllLocalStorage()) throw new Error("Could not clear localStorage; refusing to refresh.");
+    // Mark the next injection as a verified continuation; this marker is set
+    // only after all seven questions pass all five rarity-score checks.
+    sessionStorage.setItem("krillion_v11_resume_after_scan", "1");
+    if (!clearAllLocalStorage()) {
+      sessionStorage.removeItem("krillion_v11_resume_after_scan");
+      throw new Error("Could not clear localStorage; refusing to refresh.");
+    }
     document.title = "🔄 LocalStorage cleared — refreshing this tab. Paste the loader again after it reloads.";
     window.location.reload();
     return;
