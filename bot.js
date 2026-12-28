@@ -1169,9 +1169,9 @@ Last: ${stats.lastAction}`;
       sessionStorage.removeItem("krillion_v11_resume_after_scan");
       throw new Error("Could not clear localStorage; refusing to refresh.");
     }
-    document.title = "🔄 LocalStorage cleared — refreshing this tab. Paste the loader again after it reloads.";
-    window.location.reload();
-    return;
+    document.title = "✅ Answer sheet verified and localStorage cleared — continuing to auto-play.";
+    // Continue in this same execution. Reloading here would terminate the
+    // console-injected script and force the user to paste the loader again.
   }
 
   // Second pass: keep localStorage empty. If this tab is already at The Catch
