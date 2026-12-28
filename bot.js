@@ -3,6 +3,8 @@
   const LEGACY_STORAGE_KEY = "krillion_v9_smart";
   const TODAY_UTC = new Date().toISOString().slice(0, 10);
   const API_BASE = ["https://", "api.", "datamuse.com", "/words"].join("");
+  // Keep the exact game route the user launched the script from.
+  const GAME_URL = window.location.href;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const isVisible = (el) => el && !el.disabled && el.offsetParent !== null;
@@ -175,7 +177,7 @@
         btn.onmouseleave = () => (btn.style.filter = "none");
         btn.onclick = () => {
           if (!scoutWindow || scoutWindow.closed) {
-            scoutWindow = window.open("https://krillion.io", "krillionScout", "popup=yes,width=1200,height=900");
+            scoutWindow = window.open(GAME_URL, "krillionScout", "popup=yes,width=1200,height=900");
           }
           if (!scoutWindow) {
             sub.textContent = "Popup blocked. Allow pop-ups for this site, then choose a tier again.";
@@ -520,6 +522,11 @@ Last: ${stats.lastAction}`;
             return;
           }
           setTimeout(check, 100);
+          return;
+        }
+        if (performance.now() - started > 20000) {
+          const page = d?.body?.innerText?.slice(0, 180).replace(/\\s+/g, " ") || "No page content";
+          reject(new Error("Krillion opened, but the game screen was not detected within 20 seconds. Current page: " + page + ". Open the Daily Dive page first, then run the script again."));
           return;
         }
         if (d && d.readyState === "complete" && d.body) {
@@ -1079,7 +1086,7 @@ Last: ${stats.lastAction}`;
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items: saved }));
   clearLocalStorageExceptAnswers(saved);
   document.title = "🔄 Reloading Krillion with verified answers...";
-  frame.src = "https://krillion.io";
+  frame.src = GAME_URL;
   await waitReady();
 
   // Do not start the selected-tier dive unless the answer sheet passed verification.
