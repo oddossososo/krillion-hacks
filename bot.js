@@ -92,152 +92,92 @@
     } catch (e) {}
   }
 
-  // Isolated Shadow DOM Rarity Picker
-  function askTargetTier() {
+  // Per-question rarity picker.
+  function askQuestionTiers() {
     return new Promise((resolve) => {
       const existing = document.getElementById("krillion-tier-host");
       if (existing) existing.remove();
-
       const host = document.createElement("div");
       host.id = "krillion-tier-host";
-      Object.assign(host.style, {
-        position: "fixed",
-        inset: "0",
-        zIndex: "2147483647",
-        pointerEvents: "auto"
-      });
+      Object.assign(host.style, { position: "fixed", inset: "0", zIndex: "2147483647" });
       document.documentElement.appendChild(host);
-
       const shadow = host.attachShadow({ mode: "open" });
-
       const overlay = document.createElement("div");
       Object.assign(overlay.style, {
-        position: "fixed",
-        inset: "0",
-        background: "rgba(3, 12, 24, 0.92)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontFamily: "system-ui, -apple-system, sans-serif",
-        pointerEvents: "auto"
+        position: "fixed", inset: "0", background: "rgba(3,12,24,.94)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        fontFamily: "system-ui,sans-serif", overflowY: "auto", padding: "16px"
       });
-
       const card = document.createElement("div");
       Object.assign(card.style, {
-        background: "#07192c",
-        border: "2px solid #0284c7",
-        borderRadius: "16px",
-        padding: "22px 24px",
-        width: "320px",
-        maxWidth: "90vw",
-        boxShadow: "0 16px 40px rgba(0, 0, 0, 0.8)",
-        color: "#f0f9ff",
-        textAlign: "center"
+        background: "#07192c", border: "2px solid #0284c7", borderRadius: "16px",
+        padding: "20px", width: "390px", maxWidth: "94vw", color: "#f0f9ff",
+        boxShadow: "0 16px 40px rgba(0,0,0,.8)"
       });
-
       const title = document.createElement("div");
-      title.textContent = "🌊 Choose Target Dive Tier";
-      Object.assign(title.style, {
-        fontSize: "17px",
-        fontWeight: "800",
-        letterSpacing: "0.03em",
-        marginBottom: "6px",
-        color: "#38bdf8"
-      });
-
+      title.textContent = "🌊 Choose a rarity for each question";
+      Object.assign(title.style, { fontSize: "18px", fontWeight: "800", color: "#38bdf8", marginBottom: "6px" });
       const sub = document.createElement("div");
-      sub.textContent = "Select which rarity tier to play for this dive:";
-      Object.assign(sub.style, {
-        fontSize: "12px",
-        color: "#94a3b8",
-        marginBottom: "16px"
-      });
-
+      sub.textContent = "Set Q1–Q7 independently. Each question is scanned only for its selected rarity.";
+      Object.assign(sub.style, { fontSize: "12px", color: "#94a3b8", marginBottom: "14px", lineHeight: "1.45" });
       const tiers = [
-        { id: "krillion", label: "🦐 Krillions", desc: "Top rarity (+100)", color: "#0284c7" },
-        { id: "deepcut", label: "🎣 Deep Cuts", desc: "Second rarity (~85)", color: "#0d9488" },
-        { id: "rare", label: "🦑 Rares", desc: "Mid-high rarity (~60)", color: "#7c3aed" },
-        { id: "schooler", label: "🐟 Schoolers", desc: "Moderate rarity (~35)", color: "#d97706" },
-        { id: "plankton", label: "🦠 Planktons", desc: "Most common (~10)", color: "#475569" }
+        { id: "krillion", label: "Krillion (+100)" },
+        { id: "deepcut", label: "Deep Cut (+85)" },
+        { id: "rare", label: "Rare (+60)" },
+        { id: "schooler", label: "Schooler (+30)" },
+        { id: "plankton", label: "Plankton (+10)" }
       ];
-
-      // Reuse the tier only after a verified scan explicitly scheduled a
-      // same-tab refresh. A failed/partial scan must ask again on the next run.
-      const isVerifiedResume = sessionStorage.getItem("krillion_v11_resume_after_scan") === "1";
-      const pendingTierId = sessionStorage.getItem("krillion_v11_pending_tier");
-      if (isVerifiedResume && pendingTierId) {
+      const isResume = sessionStorage.getItem("krillion_v11_resume_after_scan") === "1";
+      let initial = null;
+      if (isResume) {
+        try { initial = JSON.parse(sessionStorage.getItem("krillion_v11_pending_tiers") || "null"); } catch {}
         sessionStorage.removeItem("krillion_v11_resume_after_scan");
-        sessionStorage.removeItem("krillion_v11_pending_tier");
-        const pendingTier = tiers.find((tier) => tier.id === pendingTierId);
-        if (pendingTier) {
-          resolve(pendingTier);
-          return;
-        }
-      } else if (!isVerifiedResume) {
-        // Discard stale choices left behind by an incomplete previous scan.
-        sessionStorage.removeItem("krillion_v11_pending_tier");
+        sessionStorage.removeItem("krillion_v11_pending_tiers");
+      } else {
+        sessionStorage.removeItem("krillion_v11_pending_tiers");
       }
-
-      const btnWrap = document.createElement("div");
-      Object.assign(btnWrap.style, {
-        display: "flex",
-        flexDirection: "column",
-        gap: "9px"
-      });
-
-      tiers.forEach((t) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        Object.assign(btn.style, {
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          width: "100%",
-          padding: "11px 14px",
-          borderRadius: "10px",
-          border: "1px solid rgba(255,255,255,0.16)",
-          background: t.color,
-          color: "#ffffff",
-          fontWeight: "700",
-          fontSize: "14px",
-          cursor: "pointer"
+      const selects = [];
+      for (let i = 0; i < 7; i++) {
+        const row = document.createElement("label");
+        Object.assign(row.style, { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", margin: "8px 0", fontSize: "13px", fontWeight: "700" });
+        const name = document.createElement("span");
+        name.textContent = "Question " + (i + 1);
+        const select = document.createElement("select");
+        Object.assign(select.style, { flex: "1", maxWidth: "205px", padding: "8px", borderRadius: "8px", color: "#f0f9ff", background: "#12304a", border: "1px solid #45647e" });
+        tiers.forEach((tier) => {
+          const option = document.createElement("option");
+          option.value = tier.id;
+          option.textContent = tier.label;
+          select.appendChild(option);
         });
-
-        btn.onmouseenter = () => (btn.style.filter = "brightness(1.14)");
-        btn.onmouseleave = () => (btn.style.filter = "none");
-        btn.onclick = () => {
-          sessionStorage.setItem("krillion_v11_pending_tier", t.id);
-          host.remove();
-          resolve(t);
-        };
-
-        const left = document.createElement("span");
-        left.textContent = t.label;
-        const right = document.createElement("span");
-        right.textContent = t.desc;
-        Object.assign(right.style, {
-          fontSize: "11px",
-          opacity: "0.85",
-          fontWeight: "500"
-        });
-
-        btn.append(left, right);
-        btnWrap.appendChild(btn);
-      });
-
-      card.append(title, sub, btnWrap);
+        select.value = tiers.some(t => t.id === initial?.[i]) ? initial[i] : "deepcut";
+        selects.push(select);
+        row.append(name, select);
+        card.appendChild(row);
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Save choices & start";
+      Object.assign(button.style, { width: "100%", marginTop: "14px", padding: "12px", border: "0", borderRadius: "10px", background: "#0284c7", color: "white", fontWeight: "800", fontSize: "14px", cursor: "pointer" });
+      button.onclick = () => {
+        const questionTiers = selects.map(select => select.value);
+        sessionStorage.setItem("krillion_v11_pending_tiers", JSON.stringify(questionTiers));
+        host.remove();
+        resolve(questionTiers);
+      };
+      card.prepend(title, sub);
+      card.appendChild(button);
       overlay.appendChild(card);
       shadow.appendChild(overlay);
     });
   }
 
-  const chosenTier = await askTargetTier();
-  const selectedCatchTier = CATCH_TIERS.find((tier) => tier.id === chosenTier.id);
-  if (!selectedCatchTier || selectedCatchTier.score == null) {
-    throw new Error("Selected rarity tier could not be resolved.");
-  }
-  document.title = `${chosenTier.label} Mode`;
-
+  const questionTierIds = await askQuestionTiers();
+  const questionTiers = questionTierIds.map((id) => CATCH_TIERS.find((tier) => tier.id === id));
+  if (questionTiers.some((tier) => !tier || tier.score == null)) throw new Error("A question rarity could not be resolved.");
+  const chosenTier = questionTiers[0];
+  const selectedCatchTier = chosenTier;
+  document.title = "Custom rarity mix";
   const promptCache = new Map();
 
   const getFreq = (item) => {
@@ -842,7 +782,7 @@ Last: ${stats.lastAction}`;
     return firstMatch ? [firstMatch] : [];
   }
 
-  async function harvestAllTiers(d, targetTier) {
+  async function harvestAllTiers(d, targetTiers) {
     document.title = "🔍 Harvesting selected Catch rarity...";
     let btns = [];
     for (let i = 0; i < 300; i++) {
@@ -858,6 +798,7 @@ Last: ${stats.lastAction}`;
     const out = [];
     for (let i = 0; i < 7; i++) {
       while (isPaused()) await sleep(60);
+      const targetTier = targetTiers[i];
       // Refresh the accordion buttons for every question: opening a row or
       // changing a rarity filter can cause the framework to replace the DOM.
       const btn = getCatchRoundButtons(d)[i];
@@ -897,7 +838,9 @@ Last: ${stats.lastAction}`;
         } else {
           const q7Panel = findCatchAnswerPanel(openedBtn);
           const q7Rows = extractCatchRows(q7Panel, promptText, targetTier);
-          const match = q7Rows.find((item) => item.score === targetTier.score);
+          const match = targetTier.id === "deepcut"
+            ? q7Rows[1]
+            : q7Rows.find((item) => item.score === targetTier.score);
           if (match) answers.push(match);
           stats.lastAction = match
             ? "Q7: selected rarity found in unfiltered answer list"
@@ -926,6 +869,7 @@ Last: ${stats.lastAction}`;
 
       out.push({
         p: promptText.toLowerCase(),
+        questionTierId: targetTier.id,
         tiers,
         answers: unique.map(({ answer, score, tier }) => ({ answer, score, tier }))
       });
@@ -1102,7 +1046,8 @@ Last: ${stats.lastAction}`;
                 (x) => x.p && promptText.toLowerCase().includes(x.p)
               );
               const entry = hit || savedItems[idx];
-              answerText = entry.tiers[tierId] || entry.tiers.krillion;
+              const entryTierId = entry.questionTierId || tierId;
+              answerText = entry.tiers[entryTierId] || entry.tiers.krillion;
               idx++;
             }
 
@@ -1151,10 +1096,11 @@ Last: ${stats.lastAction}`;
   // A cache is valid only when all seven questions contain actual harvested
   // answer rows for every rarity score. A question count alone is not enough.
   const REQUIRED_SCORES = [100, 85, 60, 30, 10];
-  const isCompleteCatchCache = (items, targetScore) =>
-    Array.isArray(items) && items.length === 7 && items.every((item) =>
-      (item.answers || []).some((answer) => Number(answer.score) === targetScore)
-    );
+  const isCompleteCatchCache = (items, tiers) =>
+    Array.isArray(items) && items.length === 7 && items.every((item, index) => {
+      const tier = tiers[index];
+      return tier && (item.answers || []).some((answer) => Number(answer.score) === tier.score);
+    });
 
   // Scout -> verify every tier -> store the answer sheet in sessionStorage -> clear localStorage -> refresh.
   let raw = null;
@@ -1165,7 +1111,7 @@ Last: ${stats.lastAction}`;
     if (legacy?.gameDay === GAME_DAY && Array.isArray(legacy.items)) raw = legacy;
   }
   let saved = raw && raw.gameDay === GAME_DAY && Array.isArray(raw.items) ? raw.items : [];
-  const cacheComplete = isCompleteCatchCache(saved, selectedCatchTier.score);
+  const cacheComplete = isCompleteCatchCache(saved, questionTiers);
   if (cacheComplete) {
     stats.cacheHits++;
     stats.lastAction = "Verified complete answer cache; skipping Scout scan";
@@ -1183,12 +1129,12 @@ Last: ${stats.lastAction}`;
       await runGame(true, [], chosenTier.id);
     }
     document.title = "🔍 Scanning seven questions for " + chosenTier.label + "...";
-    saved = await harvestAllTiers(document, selectedCatchTier);
-    if (!isCompleteCatchCache(saved, selectedCatchTier.score)) {
+    saved = await harvestAllTiers(document, questionTiers);
+    if (!isCompleteCatchCache(saved, questionTiers)) {
       const missing = saved.map((item, i) =>
-        (item.answers || []).some((answer) => Number(answer.score) === selectedCatchTier.score)
+        (item.answers || []).some((answer) => Number(answer.score) === questionTiers[i]?.score)
           ? null
-          : `Q${i + 1}: missing ${selectedCatchTier.label} (+${selectedCatchTier.score})`
+          : `Q${i + 1}: missing ${questionTiers[i]?.label} (+${questionTiers[i]?.score})`
       ).filter(Boolean);
       stats.lastAction = "Scan incomplete — " + (missing.join(", ") || "fewer than 7 questions") + ". Not starting the target dive.";
       renderv11Dashboard();
@@ -1205,6 +1151,7 @@ Last: ${stats.lastAction}`;
     sessionStorage.setItem(SESSION_ANSWER_KEY, JSON.stringify(payload));
     // Mark the next injection as a verified continuation; this marker is set
     // only after all seven questions pass the selected rarity-score check.
+    sessionStorage.setItem("krillion_v11_pending_tiers", JSON.stringify(questionTierIds));
     sessionStorage.setItem("krillion_v11_resume_after_scan", "1");
     if (!clearAllLocalStorage()) {
       sessionStorage.removeItem("krillion_v11_resume_after_scan");
@@ -1238,8 +1185,8 @@ Last: ${stats.lastAction}`;
   // Do not start the selected-tier dive unless the answer sheet passed verification.
   await runGame(false, saved, chosenTier.id);
   playChime();
-  stats.lastAction = `${chosenTier.label} run complete`;
+  stats.lastAction = "Custom rarity mix run complete";
   persistv11();
   renderv11Dashboard();
-  document.title = `✅ ${chosenTier.label} Done!`;
+  document.title = "✅ Custom rarity mix done!";
 })();
