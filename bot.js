@@ -710,6 +710,24 @@ Last: ${stats.lastAction}`;
     });
   }
 
+  function extractQ7DeepCutAnswer(panel, promptText) {
+    const list = catchAnswerList(panel);
+    if (!list) return null;
+
+    // Q7's answer list is ordered by rarity: row 2 is always Deep Cut.
+    // Read its visible answer text directly; Q7 rows may not expose score badges.
+    const rows = Array.from(list.children).filter((row) => row.tagName === "LI");
+    const secondRow = rows[1];
+    const answer = (secondRow?.querySelector("span.text-foam")?.textContent || "")
+      .replace(/\\s+/g, " ")
+      .trim();
+
+    if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) {
+      return null;
+    }
+    return { answer, score: 85, tier: "deepcut" };
+  }
+
   function extractCatchRows(panel, promptText, tier) {
     const list = catchAnswerList(panel);
     if (!list) return [];
@@ -857,10 +875,10 @@ Last: ${stats.lastAction}`;
           stats.lastAction = "Q7 " + targetTier.label + ": " + batch.length + " answer";
         } else {
           const q7AnswerList = findCatchAnswerPanel(openedBtn);
-          const q7Rows = extractCatchRows(q7AnswerList, promptText, targetTier);
           const match = targetTier.id === "deepcut"
-            ? q7Rows[1]
-            : q7Rows.find((item) => item.score === targetTier.score);
+            ? extractQ7DeepCutAnswer(q7AnswerList, promptText)
+            : extractCatchRows(q7AnswerList, promptText, targetTier)
+                .find((item) => item.score === targetTier.score);
           if (match) answers.push(match);
           stats.lastAction = match
             ? "Q7: selected rarity found in unfiltered answer list"
