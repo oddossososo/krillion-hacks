@@ -669,15 +669,15 @@ Last: ${stats.lastAction}`;
       // Filter buttons include dynamic counts, e.g. "Deep Cut 1,105".
       // Match the stable label, not the changing count or nested icon text.
       return (button.textContent || "")
-        .replace(/\\s+/g, " ")
+        .replace(/\s+/g, " ")
         .trim()
-        .replace(/\\s+[\\d,]+$/, "")
+        .replace(/\s+[\d,]+$/, "")
         .trim()
         .toLowerCase();
     };
 
     const wanted = [tier.label, ...(tier.aliases || [])].map((name) =>
-      name.replace(/\\s+/g, " ").trim().toLowerCase()
+      name.replace(/\s+/g, " ").trim().toLowerCase()
     );
 
     return Array.from(panel.querySelectorAll("button[aria-pressed]")).find((button) =>
