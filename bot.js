@@ -685,10 +685,22 @@ Last: ${stats.lastAction}`;
     );
   }
 
+  function catchListContainer(panel) {
+    // The filter buttons are one level below the answer-list wrapper on the
+    // current Krillion layout. Search upward because the scroll area is a
+    // sibling of the filter panel, not one of its descendants.
+    let scope = panel;
+    for (let depth = 0; scope && depth < 5; depth++, scope = scope.parentElement) {
+      if (scope.querySelector("li.flex.items-start")) return scope;
+    }
+    return panel;
+  }
+
   function catchScrollableAreas(panel) {
-    return Array.from(panel.querySelectorAll("*"))
+    const list = catchListContainer(panel);
+    return [list, ...Array.from(list.querySelectorAll("*"))]
       .filter((el) => el.scrollHeight > el.clientHeight + 24)
-      .sort((a, b) => b.scrollHeight - a.scrollHeight);
+      .sort((a, b) => a.scrollHeight - b.scrollHeight);
   }
 
   function extractCatchRows(panel, promptText, tier) {
