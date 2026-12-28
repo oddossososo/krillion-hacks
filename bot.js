@@ -800,51 +800,14 @@ Last: ${stats.lastAction}`;
       }
     }
 
-    const collected = new Map();
-    let unchanged = 0;
-    let previousSize = -1;
-    let lastScrollTop = -1;
-
-    // Reacquire the panel and scroll container after each render/scroll.
-    for (let page = 0; page < 600; page++) {
-      while (isPaused()) await sleep(60);
-      roundButton = currentRoundButton();
-      if (!roundButton) break;
-      panel = findCatchPanel(roundButton);
-
-      for (const item of extractCatchRows(panel, promptText, tier)) {
-        collected.set(catchAnswerKey(item.answer), item);
-      }
-
-      if (collected.size === previousSize) unchanged++;
-      else unchanged = 0;
-      previousSize = collected.size;
-
-      const scrollArea = catchScrollableAreas(panel)[0] || null;
-      if (!scrollArea) {
-        if (unchanged >= 2) break;
-        await sleep(120);
-        continue;
-      }
-
-      const atBottom = scrollArea.scrollTop + scrollArea.clientHeight >= scrollArea.scrollHeight - 4;
-      if (atBottom) {
-        if (unchanged >= 2 || scrollArea.scrollTop === lastScrollTop) break;
-        lastScrollTop = scrollArea.scrollTop;
-        await sleep(120);
-        continue;
-      }
-
-      lastScrollTop = scrollArea.scrollTop;
-      scrollArea.scrollTop = Math.min(
-        scrollArea.scrollTop + Math.max(250, Math.floor(scrollArea.clientHeight * 0.8)),
-        scrollArea.scrollHeight
-      );
-      scrollArea.dispatchEvent(new Event("scroll", { bubbles: true }));
-      await sleep(120);
-    }
-
-    return [...collected.values()];
+    // Only the highest-ranked visible answer is needed for each rarity.
+    // Large tiers can contain tens of thousands of rows; do not crawl them.
+    await sleep(180);
+    roundButton = currentRoundButton();
+    panel = roundButton ? findCatchPanel(roundButton) : null;
+    const firstMatch = extractCatchRows(panel, promptText, tier)
+      .find((item) => tier.score == null || item.score === tier.score);
+    return firstMatch ? [firstMatch] : [];
   }
 
   async function harvestAllTiers(d) {
@@ -891,7 +854,7 @@ Last: ${stats.lastAction}`;
       }
 
       const answers = [];
-      for (const tier of CATCH_TIERS) {
+      for (const tier of CATCH_TIERS.filter((item) => item.score !== null)) {
         const batch = await harvestTierAnswers(i, promptText, tier);
         answers.push(...batch);
         stats.lastAction = "Q" + (i + 1) + " " + tier.label + ": " + batch.length + " answers";
