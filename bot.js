@@ -736,24 +736,27 @@ Last: ${stats.lastAction}`;
     return found;
   }
 
-  async function harvestTierAnswers(panel, promptText, tier) {
-    const filter = catchFilterButton(panel, tier);
+  async function harvestTierAnswers(roundButton, promptText, tier) {
+    // Krillion re-renders the Catch panel when a rarity filter changes.
+    // Never keep using a panel/button/list reference from before that render.
+    let panel = findCatchPanel(roundButton);
+    let filter = catchFilterButton(panel, tier);
     if (!filter) return [];
 
     if (filter.getAttribute("aria-pressed") !== "true") {
       botDo(() => filter.click());
-      await sleep(180);
+      await sleep(250);
     }
 
-    const areas = catchScrollableAreas(panel);
-    const scrollArea = areas[0] || null;
     const collected = new Map();
     let unchanged = 0;
     let previousSize = -1;
+    let lastScrollTop = -1;
 
-    // Read each rendered batch while scrolling the answer list to its end.
+    // Reacquire the panel and scroll container after each render/scroll.
     for (let page = 0; page < 600; page++) {
       while (isPaused()) await sleep(60);
+      panel = findCatchPanel(roundButton);
 
       for (const item of extractCatchRows(panel, promptText, tier)) {
         collected.set(catchAnswerKey(item.answer), item);
@@ -763,19 +766,28 @@ Last: ${stats.lastAction}`;
       else unchanged = 0;
       previousSize = collected.size;
 
-      if (!scrollArea || scrollArea.scrollTop + scrollArea.clientHeight >= scrollArea.scrollHeight - 4) {
+      const scrollArea = catchScrollableAreas(panel)[0] || null;
+      if (!scrollArea) {
         if (unchanged >= 2) break;
-        await sleep(100);
-        const refreshed = catchScrollableAreas(panel)[0];
-        if (!refreshed || refreshed.scrollTop + refreshed.clientHeight >= refreshed.scrollHeight - 4) break;
-      } else {
-        scrollArea.scrollTop = Math.min(
-          scrollArea.scrollTop + Math.max(250, Math.floor(scrollArea.clientHeight * 0.8)),
-          scrollArea.scrollHeight
-        );
-        scrollArea.dispatchEvent(new Event("scroll", { bubbles: true }));
-        await sleep(90);
+        await sleep(120);
+        continue;
       }
+
+      const atBottom = scrollArea.scrollTop + scrollArea.clientHeight >= scrollArea.scrollHeight - 4;
+      if (atBottom) {
+        if (unchanged >= 2 || scrollArea.scrollTop === lastScrollTop) break;
+        lastScrollTop = scrollArea.scrollTop;
+        await sleep(120);
+        continue;
+      }
+
+      lastScrollTop = scrollArea.scrollTop;
+      scrollArea.scrollTop = Math.min(
+        scrollArea.scrollTop + Math.max(250, Math.floor(scrollArea.clientHeight * 0.8)),
+        scrollArea.scrollHeight
+      );
+      scrollArea.dispatchEvent(new Event("scroll", { bubbles: true }));
+      await sleep(120);
     }
 
     return [...collected.values()];
@@ -812,7 +824,7 @@ Last: ${stats.lastAction}`;
       const panel = findCatchPanel(btn);
       const answers = [];
       for (const tier of CATCH_TIERS) {
-        const batch = await harvestTierAnswers(panel, promptText, tier);
+        const batch = await harvestTierAnswers(btn, promptText, tier);
         answers.push(...batch);
         stats.lastAction = "Q" + (i + 1) + " " + tier.label + ": " + batch.length + " answers";
         renderv11Dashboard();
