@@ -665,15 +665,24 @@ Last: ${stats.lastAction}`;
   }
 
   function catchFilterButton(panel, tier) {
-    return Array.from(panel.querySelectorAll("button[aria-pressed]")).find((button) => {
-      const directText = Array.from(button.childNodes)
-        .filter((node) => node.nodeType === 3)
-        .map((node) => node.textContent)
-        .join(" ")
-        .trim();
-      const label = directText || button.textContent.trim();
-      return [tier.label, ...(tier.aliases || [])].some((name) => label.toLowerCase() === name.toLowerCase());
-    });
+    const normalizeLabel = (button) => {
+      // Filter buttons include dynamic counts, e.g. "Deep Cut 1,105".
+      // Match the stable label, not the changing count or nested icon text.
+      return (button.textContent || "")
+        .replace(/\\s+/g, " ")
+        .trim()
+        .replace(/\\s+[\\d,]+$/, "")
+        .trim()
+        .toLowerCase();
+    };
+
+    const wanted = [tier.label, ...(tier.aliases || [])].map((name) =>
+      name.replace(/\\s+/g, " ").trim().toLowerCase()
+    );
+
+    return Array.from(panel.querySelectorAll("button[aria-pressed]")).find((button) =>
+      wanted.includes(normalizeLabel(button))
+    );
   }
 
   function catchScrollableAreas(panel) {
