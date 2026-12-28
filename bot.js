@@ -694,7 +694,30 @@ Last: ${stats.lastAction}`;
 
   function catchScrollableAreas(panel) {
     const list = catchAnswerList(panel);
-    return list ? [list] : [];
+    if (!list || !panel) return [];
+
+    // The Answers <ul> contains the rows, but the captured DOM shows the
+    // actual scrolling element is a wrapper around that list. Walk upward
+    // from the list first, then inspect the panel for the scrollable wrapper.
+    const candidates = [];
+    for (let node = list; node && node !== panel.parentElement; node = node.parentElement) {
+      if (!panel.contains(node)) break;
+      candidates.push(node);
+      if (node === panel) break;
+    }
+    candidates.push(...Array.from(panel.querySelectorAll("*")));
+    const unique = [...new Set(candidates)];
+    return unique.filter((el) => {
+      if (el.clientHeight <= 0 || el.scrollHeight <= el.clientHeight + 4) return false;
+      let overflowY = "";
+      try { overflowY = getComputedStyle(el).overflowY; } catch {}
+      return overflowY === "auto" || overflowY === "scroll" || el.scrollHeight > el.clientHeight * 1.5;
+    }).sort((a, b) => {
+      // Prefer the closest scroll wrapper around the answer list.
+      const da = (() => { let n = list, d = 0; while (n && n !== a && d < 20) { n = n.parentElement; d++; } return n === a ? d : 999; })();
+      const db = (() => { let n = list, d = 0; while (n && n !== b && d < 20) { n = n.parentElement; d++; } return n === b ? d : 999; })();
+      return da - db;
+    });
   }
 
   function extractCatchRows(panel, promptText, tier) {
