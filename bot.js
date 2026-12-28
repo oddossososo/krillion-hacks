@@ -663,41 +663,31 @@ Last: ${stats.lastAction}`;
   function extractCatchRows(panel, promptText, tier) {
     const found = [];
     const seen = new Set();
-    const badges = Array.from(panel.querySelectorAll("span, div, p"))
-      .filter((el) => el.children.length === 0 && /^\+\s*\d+$/.test(el.textContent.trim()));
+    const scoreToTier = { 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" };
 
-    for (const badge of badges) {
-      const score = Number(badge.textContent.replace(/[^\d]/g, ""));
-      if (![100, 85, 60, 30, 10].includes(score)) continue;
+    // Current Catch markup uses one <li> per answer. The answer is in
+    // p.text-foam, while the score is a plain number (100), followed by a
+    // separate "+" span. Older code expected a "+100" badge and missed every row.
+    const rows = Array.from(panel.querySelectorAll("li"));
+    for (const row of rows) {
+      const button = row.querySelector(":scope > button[aria-expanded], :scope > button");
+      if (!button) continue;
 
-      let row = badge;
-      let answer = "";
-      for (let depth = 0; depth < 6 && row.parentElement; depth++) {
-        row = row.parentElement;
-        const lines = (row.innerText || "")
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean);
-        const candidate = lines.find((line) =>
-          line !== badge.textContent.trim() &&
-          !/^(one in a krillion|krillion|deep cut|rare|schooler|plankton|all)$/i.test(line) &&
-          !/other players chose|players chose|search all|^\d[\d,]*$|^answers?$/i.test(line) &&
-          line.toLowerCase() !== promptText.toLowerCase() &&
-          !/^\+\s*\d+$/.test(line)
-        );
-        if (candidate) {
-          answer = candidate;
-          break;
-        }
-      }
+      const answerEl = button.querySelector("p.text-foam, p[class*='text-foam']");
+      const answer = (answerEl?.textContent || "").replace(/\\s+/g, " ").trim();
+      if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
 
-      answer = answer.trim();
-      if (!answer || answer.length > 180) continue;
+      const scoreEl = Array.from(button.children).find((el) =>
+        el.tagName === "SPAN" && /^\\d+$/.test(el.textContent.trim()) &&
+        [100, 85, 60, 30, 10].includes(Number(el.textContent.trim()))
+      );
+      if (!scoreEl) continue;
+
+      const score = Number(scoreEl.textContent.trim());
       const key = catchAnswerKey(answer);
       if (seen.has(key)) continue;
       seen.add(key);
-      const scoreTier = ({ 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" })[score] || tier.id;
-      found.push({ answer, score, tier: scoreTier });
+      found.push({ answer, score, tier: scoreToTier[score] || tier.id });
     }
 
     return found;
