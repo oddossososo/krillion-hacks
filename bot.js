@@ -689,7 +689,7 @@ Last: ${stats.lastAction}`;
     if (!row || !row.matches("li.flex.items-start")) return false;
     const hasAnswer = !!row.querySelector(":scope > span:nth-child(2) span.text-foam");
     const hasScore = Array.from(row.children).some((el) =>
-      el.tagName === "SPAN" && /^\\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
+      el.tagName === "SPAN" && /^\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
     );
     return hasAnswer && hasScore;
   }
