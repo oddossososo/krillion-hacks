@@ -1166,9 +1166,25 @@ Last: ${stats.lastAction}`;
     return;
   }
 
-  // Second pass: keep localStorage empty and start the selected tier using the existing game controls.
+  // Second pass: keep localStorage empty. If this tab is already at The Catch
+  // (the dive was completed before Scout was run), use the page's own Descend
+  // control to start another dive before submitting the cached answers.
   answerOnlyStorageMode = true;
   clearAllLocalStorage();
+
+  if (isCatchScreen(document)) {
+    const descendButton = Array.from(document.querySelectorAll("button, a"))
+      .find((el) => isVisible(el) && /^descend(?:\s|$)/i.test((el.textContent || "").trim()));
+    if (descendButton) {
+      stats.lastAction = "At The Catch already — clicking Descend to replay with the saved answers";
+      renderv11Dashboard();
+      botDo(() => descendButton.click());
+      for (let attempt = 0; attempt < 200; attempt++) {
+        await sleep(50);
+        if (!isCatchScreen(document)) break;
+      }
+    }
+  }
 
   // Do not start the selected-tier dive unless the answer sheet passed verification.
   await runGame(false, saved, chosenTier.id);
