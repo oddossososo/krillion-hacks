@@ -685,63 +685,41 @@ Last: ${stats.lastAction}`;
     );
   }
 
-  function isCatchAnswerRow(row) {
-    if (!row || !row.matches("li.flex.items-start")) return false;
-    const hasAnswer = !!row.querySelector(":scope > span:nth-child(2) span.text-foam");
-    const hasScore = Array.from(row.children).some((el) =>
-      el.tagName === "SPAN" && /^\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
-    );
-    return hasAnswer && hasScore;
-  }
-
-  function catchListContainer(panel) {
-    // Ignore the seven accordion rows: answer rows have both a text-foam
-    // answer in their second direct child and a direct +score span.
-    let scope = panel;
-    for (let depth = 0; scope && depth < 6; depth++, scope = scope.parentElement) {
-      if (Array.from(scope.querySelectorAll("li.flex.items-start")).some(isCatchAnswerRow)) {
-        return scope;
-      }
-    }
-    return panel;
+  function catchAnswerList(panel) {
+    // The captured Catch DOM shows the answer rows live in this exact list.
+    // Do not search broad ancestors: that can mix neighbouring accordions
+    // and can select the question <li> instead of the scrollable answer <ul>.
+    return panel?.querySelector('ul[aria-label="Answers"]') || null;
   }
 
   function catchScrollableAreas(panel) {
-    const list = catchListContainer(panel);
-    return [list, ...Array.from(list.querySelectorAll("*"))]
-      .filter((el) => el.scrollHeight > el.clientHeight + 24)
-      .sort((a, b) => a.scrollHeight - b.scrollHeight);
+    const list = catchAnswerList(panel);
+    return list ? [list] : [];
   }
 
   function extractCatchRows(panel, promptText, tier) {
+    const list = catchAnswerList(panel);
+    if (!list) return [];
+
     const found = [];
     const seen = new Set();
     const scoreToTier = { 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" };
 
-    // The accordion itself can contain <li> elements too. Only accept the
-    // answer-list row shape: second child contains span.text-foam and a direct
-    // sibling contains the +100/+85/+60/+30/+10 score.
-    let scope = panel;
-    let bestRows = [];
-    for (let depth = 0; scope && depth < 6; depth++, scope = scope.parentElement) {
-      const rows = Array.from(scope.querySelectorAll("li.flex.items-start")).filter(isCatchAnswerRow);
-      if (rows.length > bestRows.length) bestRows = rows;
-    }
+    // Match the exact row structure from the captured page:
+    // <li> <span tier icon> <span><span class="text-foam">answer</span></span> <span>+score</span> </li>
+    for (const row of Array.from(list.children)) {
+      if (!row.matches("li.flex.items-start")) continue;
 
-    for (const row of bestRows) {
-      const scoreEl = Array.from(row.children).find((el) =>
-        el.tagName === "SPAN" && /^\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
-      );
-      const explicitScore = scoreEl ? Number(scoreEl.textContent.trim().slice(1)) : null;
-      const score = explicitScore ?? tier.score;
-      if (![100, 85, 60, 30, 10].includes(score)) continue;
-
-      // The answer is the first text-foam span in the row's content column.
-      // Ignore the separate YOU badge and description text.
       const contentColumn = row.children[1];
       const answerEl = contentColumn?.querySelector("span.text-foam");
-      const answer = (answerEl?.textContent || "").replace(/\s+/g, " ").trim();
+      const answer = (answerEl?.textContent || "").replace(/\\s+/g, " ").trim();
+      const scoreEl = Array.from(row.children).find((el) =>
+        el.tagName === "SPAN" && /^\\+(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
+      );
+      const score = scoreEl ? Number(scoreEl.textContent.trim().slice(1)) : null;
+
       if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
+      if (![100, 85, 60, 30, 10].includes(score)) continue;
 
       const key = catchAnswerKey(answer);
       if (seen.has(key)) continue;
