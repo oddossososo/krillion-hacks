@@ -145,6 +145,17 @@
         { id: "plankton", label: "🦠 Planktons", desc: "Most common (~10)", color: "#475569" }
       ];
 
+      // After the same-tab refresh, automatically reuse the tier chosen before Scout.
+      const pendingTierId = sessionStorage.getItem("krillion_v10_pending_tier");
+      if (pendingTierId) {
+        sessionStorage.removeItem("krillion_v10_pending_tier");
+        const pendingTier = tiers.find((tier) => tier.id === pendingTierId);
+        if (pendingTier) {
+          resolve(pendingTier);
+          return;
+        }
+      }
+
       const btnWrap = document.createElement("div");
       Object.assign(btnWrap.style, {
         display: "flex",
@@ -173,6 +184,7 @@
         btn.onmouseenter = () => (btn.style.filter = "brightness(1.14)");
         btn.onmouseleave = () => (btn.style.filter = "none");
         btn.onclick = () => {
+          sessionStorage.setItem("krillion_v10_pending_tier", t.id);
           host.remove();
           resolve(t);
         };
