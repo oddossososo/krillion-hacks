@@ -1,6 +1,7 @@
 (async () => {
   const STORAGE_KEY = "krillion_v10_smart";
   const LEGACY_STORAGE_KEY = "krillion_v9_smart";
+  const SESSION_ANSWER_KEY = "krillion_v10_answer_sheet";
   const TODAY_UTC = new Date().toISOString().slice(0, 10);
   const API_BASE = ["https://", "api.", "datamuse.com", "/words"].join("");
   // Keep the exact game route the user launched the script from.
@@ -75,10 +76,6 @@
     } catch (e) {}
   }
 
-  let scoutWindow = null;
-
-  // Open the game in a separate tab/window so the site does not need to allow iframe embedding.
-  // The popup is opened directly from the user's tier-button click to satisfy popup blockers.
   // Isolated Shadow DOM Rarity Picker
   function askTargetTier() {
     return new Promise((resolve) => {
@@ -176,13 +173,6 @@
         btn.onmouseenter = () => (btn.style.filter = "brightness(1.14)");
         btn.onmouseleave = () => (btn.style.filter = "none");
         btn.onclick = () => {
-          if (!scoutWindow || scoutWindow.closed) {
-            scoutWindow = window.open(GAME_URL, "krillionScout", "popup=yes,width=1200,height=900");
-          }
-          if (!scoutWindow) {
-            sub.textContent = "Popup blocked. Allow pop-ups for this site, then choose a tier again.";
-            return;
-          }
           host.remove();
           resolve(t);
         };
@@ -440,20 +430,11 @@ Last: ${stats.lastAction}`;
   window.addEventListener("error", () => { stats.lastAction = "Page error detected"; persistV10(); });
   window.addEventListener("unhandledrejection", () => { stats.lastAction = "Async error detected"; persistV10(); });
 
-  // Use a same-origin popup instead of an iframe. This avoids X-Frame-Options/CSP
-  // frame-ancestors restrictions while keeping the Scout game in a separate context.
+  // Operate directly on the current Krillion tab: no popup and no iframe.
   const frame = {
-    get contentDocument() {
-      try { return scoutWindow && !scoutWindow.closed ? scoutWindow.document : null; }
-      catch (error) { return null; }
-    },
-    get contentWindow() {
-      try { return scoutWindow && !scoutWindow.closed ? scoutWindow : null; }
-      catch (error) { return null; }
-    },
-    set src(url) {
-      if (scoutWindow && !scoutWindow.closed) scoutWindow.location.href = url;
-    }
+    get contentDocument() { return document; },
+    get contentWindow() { return window; },
+    set src(url) { window.location.href = url; }
   };
 
   function bindHumanWatch(win) {
@@ -514,8 +495,8 @@ Last: ${stats.lastAction}`;
       document.title = "⏳ Waiting for Krillion game window...";
       const started = performance.now();
       const check = () => {
-        const d = frame.contentDocument;
-        const w = frame.contentWindow;
+        const d = document;
+        const w = window;
         if (!w || !d) {
           if (performance.now() - started > 15000) {
             reject(new Error("Cannot access the Krillion game window. Check that the popup stayed open and that both pages are on krillion.io."));
@@ -824,8 +805,8 @@ Last: ${stats.lastAction}`;
 
   function runGame(isScout, savedItems, tierId) {
     return new Promise((resolve) => {
-      const d = frame.contentDocument;
-      const w = frame.contentWindow;
+      const d = document;
+      const w = window;
       const setVal = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
 
       const typeValue = (input, val) => {
@@ -1013,20 +994,11 @@ Last: ${stats.lastAction}`;
   }
 
   // Preserve only the answer caches across the clean second run.
-  const clearLocalStorageExceptAnswers = (items) => {
-    const keep = new Map();
+  const clearAllLocalStorage = () => {
     try {
-      for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
-        const value = localStorage.getItem(key);
-        if (value !== null) keep.set(key, value);
-      }
-      if (Array.isArray(items) && items.length) {
-        keep.set(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items }));
-      }
       localStorage.clear();
-      for (const [key, value] of keep) localStorage.setItem(key, value);
       answerOnlyStorageMode = true;
-      stats.lastAction = "Cleared localStorage; preserved answer caches";
+      stats.lastAction = "Cleared all localStorage; answer sheet is in sessionStorage";
       return true;
     } catch (error) {
       stats.lastAction = "Could not clear localStorage: " + (error?.message || "storage error");
@@ -1043,8 +1015,10 @@ Last: ${stats.lastAction}`;
       return REQUIRED_SCORES.every((score) => scores.has(score));
     });
 
-  // Scout -> verify every tier -> preserve answer sheet -> clean reload -> play.
-  let raw = safeRead(STORAGE_KEY, null);
+  // Scout -> verify every tier -> store the answer sheet in sessionStorage -> clear localStorage -> refresh.
+  let raw = null;
+  try { raw = JSON.parse(sessionStorage.getItem(SESSION_ANSWER_KEY) || "null"); } catch {}
+  if (!raw) raw = safeRead(STORAGE_KEY, null);
   if (!raw) {
     const legacy = safeRead(LEGACY_STORAGE_KEY, null);
     if (legacy?.utcDate === TODAY_UTC && Array.isArray(legacy.items)) raw = legacy;
@@ -1062,13 +1036,13 @@ Last: ${stats.lastAction}`;
   if (raw && raw.utcDate !== TODAY_UTC) localStorage.removeItem(STORAGE_KEY);
 
   if (!cacheComplete) {
-    const doc1 = frame.contentDocument;
+    const doc1 = document;
     if (!isCatchScreen(doc1)) {
       document.title = "🧠 Smart Scouting: reaching The Catch...";
       await runGame(true, [], chosenTier.id);
     }
     document.title = "🔍 Scanning all seven questions and five rarity filters...";
-    saved = await harvestAllTiers(frame.contentDocument);
+    saved = await harvestAllTiers(document);
     if (!isCompleteCatchCache(saved)) {
       const missing = saved.map((item, i) => {
         const scores = new Set((item.answers || []).map((answer) => Number(answer.score)));
@@ -1082,12 +1056,21 @@ Last: ${stats.lastAction}`;
     }
   }
 
-  // Persist the verified sheet before clearing anything else.
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ utcDate: TODAY_UTC, items: saved }));
-  clearLocalStorageExceptAnswers(saved);
-  document.title = "🔄 Reloading Krillion with verified answers...";
-  frame.src = GAME_URL;
-  await waitReady();
+  // First pass: keep the verified sheet in sessionStorage, clear ALL localStorage,
+  // and refresh this same tab. Refresh ends this console execution, so paste the
+  // loader again after reload; it will resume from the saved answer sheet.
+  if (!cacheComplete) {
+    const payload = { utcDate: TODAY_UTC, items: saved };
+    sessionStorage.setItem(SESSION_ANSWER_KEY, JSON.stringify(payload));
+    if (!clearAllLocalStorage()) throw new Error("Could not clear localStorage; refusing to refresh.");
+    document.title = "🔄 LocalStorage cleared — refreshing this tab. Paste the loader again after it reloads.";
+    window.location.reload();
+    return;
+  }
+
+  // Second pass: keep localStorage empty and start the selected tier using the existing game controls.
+  answerOnlyStorageMode = true;
+  clearAllLocalStorage();
 
   // Do not start the selected-tier dive unless the answer sheet passed verification.
   await runGame(false, saved, chosenTier.id);
