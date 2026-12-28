@@ -752,19 +752,51 @@ Last: ${stats.lastAction}`;
   }
 
   async function harvestTierAnswers(roundIndex, promptText, tier) {
-    // Each question is an expandable row button. Clicking a rarity filter
-    // re-renders the accordion, so reacquire that question button by index
-    // before every lookup instead of retaining a detached DOM node.
+    // The accordion is opened once by harvestAllTiers. Never click its
+    // question button here: doing so can close the panel before the filter
+    // is reached. Wait for the filter group, then click the requested filter.
     const currentRoundButton = () => getCatchRoundButtons(document)[roundIndex] || null;
     let roundButton = currentRoundButton();
-    if (!roundButton) return [];
-    let panel = findCatchPanel(roundButton);
-    let filter = catchFilterButton(panel, tier);
-    if (!filter) return [];
+    if (!roundButton || roundButton.getAttribute("aria-expanded") !== "true") return [];
 
+    let panel = null;
+    let filter = null;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      roundButton = currentRoundButton();
+      if (!roundButton || roundButton.getAttribute("aria-expanded") !== "true") {
+        await sleep(50);
+        continue;
+      }
+      panel = findCatchPanel(roundButton);
+      filter = catchFilterButton(panel, tier);
+      if (filter && isVisible(filter)) break;
+      await sleep(50);
+    }
+    if (!filter || !isVisible(filter)) {
+      stats.lastAction = "Q" + (roundIndex + 1) + " " + tier.label + ": filter not found in open panel";
+      return [];
+    }
+
+    // Confirm selection rather than assuming .click() succeeded. Reacquire
+    // after React replaces the filter buttons.
     if (filter.getAttribute("aria-pressed") !== "true") {
       botDo(() => filter.click());
-      await sleep(250);
+      let selected = false;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        await sleep(50);
+        roundButton = currentRoundButton();
+        if (!roundButton || roundButton.getAttribute("aria-expanded") !== "true") continue;
+        panel = findCatchPanel(roundButton);
+        filter = catchFilterButton(panel, tier);
+        if (filter?.getAttribute("aria-pressed") === "true") {
+          selected = true;
+          break;
+        }
+      }
+      if (!selected) {
+        stats.lastAction = "Q" + (roundIndex + 1) + " " + tier.label + ": click did not select filter";
+        return [];
+      }
     }
 
     const collected = new Map();
@@ -840,12 +872,17 @@ Last: ${stats.lastAction}`;
         "";
       if (!promptText) continue;
 
-      if (btn.getAttribute("aria-expanded") !== "true") {
-        botDo(() => btn.click());
-        await sleep(300);
+      // Open each question exactly once. Reacquire it while waiting so a
+      // framework re-render cannot leave us clicking a stale button.
+      let openedBtn = getCatchRoundButtons(d)[i];
+      if (openedBtn?.getAttribute("aria-expanded") !== "true") {
+        botDo(() => openedBtn?.click());
       }
-
-      const openedBtn = getCatchRoundButtons(d)[i];
+      for (let wait = 0; wait < 40; wait++) {
+        await sleep(50);
+        openedBtn = getCatchRoundButtons(d)[i];
+        if (openedBtn?.getAttribute("aria-expanded") === "true") break;
+      }
       if (!openedBtn || openedBtn.getAttribute("aria-expanded") !== "true") {
         stats.lastAction = "Q" + (i + 1) + ": couldn't open question panel";
         renderv11Dashboard();
