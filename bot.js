@@ -1088,21 +1088,12 @@ Last: ${stats.lastAction}`;
     });
   }
 
-  // Preserve only the answer caches across the clean second run.
+  // Never clear the site's localStorage: Krillion may keep dive/completion
+  // state there. Only pause this bot's own persistence during the replay.
   const clearAllLocalStorage = () => {
-    try {
-      localStorage.clear();
-      if (localStorage.length !== 0) {
-        stats.lastAction = "localStorage cleanup could not be verified (" + localStorage.length + " keys remain)";
-        return false;
-      }
-      answerOnlyStorageMode = true;
-      stats.lastAction = "Verified localStorage is empty; answer sheet remains in sessionStorage";
-      return true;
-    } catch (error) {
-      stats.lastAction = "Could not clear localStorage: " + (error?.message || "storage error");
-      return false;
-    }
+    answerOnlyStorageMode = true;
+    stats.lastAction = "Kept Krillion localStorage intact; bot persistence paused for replay";
+    return true;
   };
 
   // A cache is valid only when all seven questions contain actual harvested
