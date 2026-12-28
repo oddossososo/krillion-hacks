@@ -232,6 +232,10 @@
   }
 
   const chosenTier = await askTargetTier();
+  const selectedCatchTier = CATCH_TIERS.find((tier) => tier.id === chosenTier.id);
+  if (!selectedCatchTier || selectedCatchTier.score == null) {
+    throw new Error("Selected rarity tier could not be resolved.");
+  }
   document.title = `${chosenTier.label} Mode`;
 
   const promptCache = new Map();
@@ -1161,7 +1165,7 @@ Last: ${stats.lastAction}`;
     if (legacy?.gameDay === GAME_DAY && Array.isArray(legacy.items)) raw = legacy;
   }
   let saved = raw && raw.gameDay === GAME_DAY && Array.isArray(raw.items) ? raw.items : [];
-  const cacheComplete = isCompleteCatchCache(saved, chosenTier.score);
+  const cacheComplete = isCompleteCatchCache(saved, selectedCatchTier.score);
   if (cacheComplete) {
     stats.cacheHits++;
     stats.lastAction = "Verified complete answer cache; skipping Scout scan";
@@ -1179,12 +1183,12 @@ Last: ${stats.lastAction}`;
       await runGame(true, [], chosenTier.id);
     }
     document.title = "🔍 Scanning seven questions for " + chosenTier.label + "...";
-    saved = await harvestAllTiers(document, chosenTier);
-    if (!isCompleteCatchCache(saved, chosenTier.score)) {
+    saved = await harvestAllTiers(document, selectedCatchTier);
+    if (!isCompleteCatchCache(saved, selectedCatchTier.score)) {
       const missing = saved.map((item, i) =>
-        (item.answers || []).some((answer) => Number(answer.score) === chosenTier.score)
+        (item.answers || []).some((answer) => Number(answer.score) === selectedCatchTier.score)
           ? null
-          : `Q${i + 1}: missing ${chosenTier.label} (+${chosenTier.score})`
+          : `Q${i + 1}: missing ${selectedCatchTier.label} (+${selectedCatchTier.score})`
       ).filter(Boolean);
       stats.lastAction = "Scan incomplete — " + (missing.join(", ") || "fewer than 7 questions") + ". Not starting the target dive.";
       renderv11Dashboard();
