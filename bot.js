@@ -893,21 +893,34 @@ Last: ${stats.lastAction}`;
       }
 
       const answers = [];
-      const filterPanel = findCatchPanel(openedBtn);
-      const hasRarityFilters = CATCH_TIERS.some((tier) => catchFilterButton(filterPanel, tier));
+      // Prefer the score badges already present in the expanded Answers list.
+      // This list can expose several rarity tiers at once; requiring a filter
+      // click first caused valid answers to be missed on some daily questions.
+      const answerPanel = findCatchAnswerPanel(openedBtn);
+      const visibleScoredRows = extractCatchRows(answerPanel, promptText, targetTier);
+      const exactVisibleMatch = visibleScoredRows.find((item) => item.score === targetTier.score);
 
-      if (!hasRarityFilters) {
-        // Any question can appear without rarity controls. Read the full visible
-        // Answers list and preserve every rarity row instead of assuming one answer.
-        const answerPanel = findCatchAnswerPanel(openedBtn);
-        answers.push(...extractUnfilteredCatchRows(answerPanel, promptText));
-        stats.lastAction = "Q" + (i + 1) + ": no rarity filters; captured " + answers.length + " ordered answers";
+      if (exactVisibleMatch) {
+        answers.push(exactVisibleMatch);
+        stats.lastAction = "Q" + (i + 1) + " " + targetTier.label + ": found exact visible score row";
         renderv11Dashboard();
       } else {
-        const batch = await harvestTierAnswers(i, promptText, targetTier);
-        answers.push(...batch);
-        stats.lastAction = "Q" + (i + 1) + " " + targetTier.label + ": " + batch.length + " answer";
-        renderv11Dashboard();
+        const filterPanel = findCatchPanel(openedBtn);
+        const hasRarityFilters = CATCH_TIERS.some((tier) =>
+          tier.id !== "all" && catchFilterButton(filterPanel, tier)
+        );
+
+        if (!hasRarityFilters) {
+          // No filter controls: rows are ordered from rarest to most common.
+          answers.push(...extractUnfilteredCatchRows(answerPanel, promptText));
+          stats.lastAction = "Q" + (i + 1) + ": no rarity filters; captured " + answers.length + " ordered answers";
+          renderv11Dashboard();
+        } else {
+          const batch = await harvestTierAnswers(i, promptText, targetTier);
+          answers.push(...batch);
+          stats.lastAction = "Q" + (i + 1) + " " + targetTier.label + ": filter fallback captured " + batch.length;
+          renderv11Dashboard();
+        }
       }
 
       const unique = [...new Map(
