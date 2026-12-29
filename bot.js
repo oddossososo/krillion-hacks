@@ -728,6 +728,34 @@ Last: ${stats.lastAction}`;
     return { answer, score: 85, tier: "deepcut" };
   }
 
+  function extractUnfilteredCatchRows(panel, promptText) {
+    const list = catchAnswerList(panel);
+    if (!list) return [];
+
+    // In an unfiltered Answers list, row order is the rarity order:
+    // +100 (One in a Krillion), +85 (Deep Cut), +60, +30, +10.
+    const scores = [100, 85, 60, 30, 10];
+    const scoreToTier = { 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" };
+    const found = [];
+    const seen = new Set();
+
+    Array.from(list.children).filter((row) => row.tagName === "LI").forEach((row, index) => {
+      const score = scores[index];
+      if (score == null) return;
+      const answer = (row.querySelector("span.text-foam")?.textContent ||
+        Array.from(row.querySelectorAll("span")).map((el) => el.textContent || "")
+          .find((value) => value.trim() && !/^\\+?\\s*(?:100|85|60|30|10)$/.test(value.trim())) || "")
+        .replace(/\\s+/g, " ")
+        .trim();
+      if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) return;
+      const key = catchAnswerKey(answer);
+      if (seen.has(key)) return;
+      seen.add(key);
+      found.push({ answer, score, tier: scoreToTier[score] });
+    });
+    return found;
+  }
+
   function extractCatchRows(panel, promptText, tier) {
     const list = catchAnswerList(panel);
     if (!list) return [];
@@ -865,39 +893,15 @@ Last: ${stats.lastAction}`;
       }
 
       const answers = [];
-      const isCountryQuestion = /\\b(country|countries|nation|nations)\\b/i.test(promptText);
-      if (isCountryQuestion) {
-        // Country questions have no rarity filters or search controls on any day.
-        // Read the already-rendered Answers list directly for every question number.
+      const filterPanel = findCatchPanel(openedBtn);
+      const hasRarityFilters = CATCH_TIERS.some((tier) => catchFilterButton(filterPanel, tier));
+
+      if (!hasRarityFilters) {
+        // Any question can appear without rarity controls. Read the full visible
+        // Answers list and preserve every rarity row instead of assuming one answer.
         const answerPanel = findCatchAnswerPanel(openedBtn);
-        const match = i === 6 && targetTier.id === "deepcut"
-          ? extractQ7DeepCutAnswer(answerPanel, promptText)
-          : extractCatchRows(answerPanel, promptText, targetTier)
-              .find((item) => item.score === targetTier.score);
-        if (match) answers.push(match);
-        stats.lastAction = match
-          ? "Q" + (i + 1) + " country: selected rarity found in Answers list"
-          : "Q" + (i + 1) + " country: selected rarity +" + targetTier.score + " not found in Answers list";
-        renderv11Dashboard();
-      } else if (i === 6) {
-        // Preserve the existing Q7 fallback for non-country questions.
-        const q7FilterPanel = findCatchPanel(openedBtn);
-        const q7Filter = catchFilterButton(q7FilterPanel, targetTier);
-        if (q7Filter) {
-          const batch = await harvestTierAnswers(i, promptText, targetTier);
-          answers.push(...batch);
-          stats.lastAction = "Q7 " + targetTier.label + ": " + batch.length + " answer";
-        } else {
-          const q7AnswerList = findCatchAnswerPanel(openedBtn);
-          const match = targetTier.id === "deepcut"
-            ? extractQ7DeepCutAnswer(q7AnswerList, promptText)
-            : extractCatchRows(q7AnswerList, promptText, targetTier)
-                .find((item) => item.score === targetTier.score);
-          if (match) answers.push(match);
-          stats.lastAction = match
-            ? "Q7: selected rarity found in unfiltered answer list"
-            : "Q7: selected rarity +" + targetTier.score + " not found in answer list";
-        }
+        answers.push(...extractUnfilteredCatchRows(answerPanel, promptText));
+        stats.lastAction = "Q" + (i + 1) + ": no rarity filters; captured " + answers.length + " ordered answers";
         renderv11Dashboard();
       } else {
         const batch = await harvestTierAnswers(i, promptText, targetTier);
