@@ -865,8 +865,22 @@ Last: ${stats.lastAction}`;
       }
 
       const answers = [];
-      if (i === 6) {
-        // Q7 may have rarity controls on some daily layouts and none on others.
+      const isCountryQuestion = /\\b(country|countries|nation|nations)\\b/i.test(promptText);
+      if (isCountryQuestion) {
+        // Country questions have no rarity filters or search controls on any day.
+        // Read the already-rendered Answers list directly for every question number.
+        const answerPanel = findCatchAnswerPanel(openedBtn);
+        const match = i === 6 && targetTier.id === "deepcut"
+          ? extractQ7DeepCutAnswer(answerPanel, promptText)
+          : extractCatchRows(answerPanel, promptText, targetTier)
+              .find((item) => item.score === targetTier.score);
+        if (match) answers.push(match);
+        stats.lastAction = match
+          ? "Q" + (i + 1) + " country: selected rarity found in Answers list"
+          : "Q" + (i + 1) + " country: selected rarity +" + targetTier.score + " not found in Answers list";
+        renderv11Dashboard();
+      } else if (i === 6) {
+        // Preserve the existing Q7 fallback for non-country questions.
         const q7FilterPanel = findCatchPanel(openedBtn);
         const q7Filter = catchFilterButton(q7FilterPanel, targetTier);
         if (q7Filter) {
