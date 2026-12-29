@@ -764,28 +764,49 @@ Last: ${stats.lastAction}`;
     const seen = new Set();
     const scoreToTier = { 100: "krillion", 85: "deepcut", 60: "rare", 30: "schooler", 10: "plankton" };
 
-    // Accept small markup variations: the answer and score may be nested
-    // differently between daily question layouts.
     for (const row of Array.from(list.children)) {
       if (row.tagName !== "LI") continue;
-      const answerEl = row.querySelector("span.text-foam") ||
-        Array.from(row.querySelectorAll("span")).find((el) => {
-          const value = (el.textContent || "").replace(/\s+/g, " ").trim();
-          return value && !/^\+?(?:100|85|60|30|10)$/.test(value) && value.length <= 180;
-        });
-      const answer = (answerEl?.textContent || "").replace(/\s+/g, " ").trim();
-      const scoreEl = Array.from(row.querySelectorAll("span")).find((el) =>
-        /^\+\s*(?:100|85|60|30|10)$/.test((el.textContent || "").trim())
-      );
-      const score = scoreEl ? Number(scoreEl.textContent.replace(/[^0-9]/g, "")) : null;
+
+      // Current Catch markup varies between questions: answer text may be a
+      // span, paragraph, or nested div, and score badges may not be spans.
+      const rowText = (row.innerText || row.textContent || "")
+        .replace(/\\s+/g, " ").trim();
+      const scoreMatch = rowText.match(/(?:^|\\s)\\+\\s*(100|85|60|30|10)(?=\\s|$)/);
+      let score = scoreMatch ? Number(scoreMatch[1]) : null;
+
+      const answerCandidates = Array.from(row.querySelectorAll(
+        "span.text-foam, p.text-foam, [class~='text-foam'], p, span, div"
+      )).map((el) => (el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim())
+        .filter((value) => value && value.length <= 180 &&
+          !/^\\+?\\s*(?:100|85|60|30|10)$/.test(value) &&
+          !/^(?:krillion|deep cut|rare|schooler|plankton)$/i.test(value) &&
+          !/other players chose|players chose|search all|^all \\d/i.test(value));
+
+      let answer = answerCandidates.find((value) =>
+        !value.toLowerCase().includes(promptText.toLowerCase())
+      ) || "";
+
+      // Fallback to row text with score and player-count fragments removed.
+      if (!answer && rowText) {
+        answer = rowText
+          .replace(/\\+\\s*(?:100|85|60|30|10)\\b/g, "")
+          .replace(/\\b[\\d,]+\\s+other players chose this\\b/gi, "")
+          .replace(/\\s+/g, " ").trim();
+      }
 
       if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
+      if (score == null) {
+        // A selected rarity filter itself is authoritative when a score badge
+        // is omitted by the current page layout.
+        if (tier?.score != null) score = tier.score;
+        else continue;
+      }
       if (![100, 85, 60, 30, 10].includes(score)) continue;
 
       const key = catchAnswerKey(answer);
       if (seen.has(key)) continue;
       seen.add(key);
-      found.push({ answer, score, tier: scoreToTier[score] || tier.id });
+      found.push({ answer, score, tier: scoreToTier[score] || tier?.id });
     }
     return found;
   }
