@@ -770,17 +770,17 @@ Last: ${stats.lastAction}`;
       // Current Catch markup varies between questions: answer text may be a
       // span, paragraph, or nested div, and score badges may not be spans.
       const rowText = (row.innerText || row.textContent || "")
-        .replace(/\\s+/g, " ").trim();
-      const scoreMatch = rowText.match(/(?:^|\\s)\\+\\s*(100|85|60|30|10)(?=\\s|$)/);
+        .replace(/\s+/g, " ").trim();
+      const scoreMatch = rowText.match(/(?:^|\s)\+\s*(100|85|60|30|10)(?=\s|$)/);
       let score = scoreMatch ? Number(scoreMatch[1]) : null;
 
       const answerCandidates = Array.from(row.querySelectorAll(
         "span.text-foam, p.text-foam, [class~='text-foam'], p, span, div"
-      )).map((el) => (el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim())
+      )).map((el) => (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim())
         .filter((value) => value && value.length <= 180 &&
-          !/^\\+?\\s*(?:100|85|60|30|10)$/.test(value) &&
+          !/^\+?\s*(?:100|85|60|30|10)$/.test(value) &&
           !/^(?:krillion|deep cut|rare|schooler|plankton)$/i.test(value) &&
-          !/other players chose|players chose|search all|^all \\d/i.test(value));
+          !/other players chose|players chose|search all|^all \d/i.test(value));
 
       let answer = answerCandidates.find((value) =>
         !value.toLowerCase().includes(promptText.toLowerCase())
@@ -789,9 +789,9 @@ Last: ${stats.lastAction}`;
       // Fallback to row text with score and player-count fragments removed.
       if (!answer && rowText) {
         answer = rowText
-          .replace(/\\+\\s*(?:100|85|60|30|10)\\b/g, "")
-          .replace(/\\b[\\d,]+\\s+other players chose this\\b/gi, "")
-          .replace(/\\s+/g, " ").trim();
+          .replace(/\+\s*(?:100|85|60|30|10)\b/g, "")
+          .replace(/\b[\d,]+\s+other players chose this\b/gi, "")
+          .replace(/\s+/g, " ").trim();
       }
 
       if (!answer || answer.length > 180 || answer.toLowerCase() === promptText.toLowerCase()) continue;
